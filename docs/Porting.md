@@ -482,6 +482,9 @@ a `lock` step behind the typed acceptance, or refused outright by the port.
   core code, and `wt_arch_*` definitions inside a port).
 - Run `tools/check-docs-no-internal-links.sh`; `docs/` is published to the
   wiki and must not reference internal ledgers or developer paths.
+- On an AArch64 port, run `tools/check-el3-symbols.sh <libwt_el3.a>`: the
+  EL3 monitor archive may leave unresolved only the hooks listed in
+  `tools/el3-symbols.allow` and must define no SPM, service, or crypto code.
 - Cross-build the Secure image with warnings enabled.
 - Boot the port once with `WT_MANIFEST_RUNTIME_CHECK=1`. The default image
   skips the boot isolation proofs, so this is what checks the port's

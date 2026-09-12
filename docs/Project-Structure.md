@@ -10,6 +10,7 @@
 | `src/spm/` | The FF-M core: connection and message slots, the call lifecycle, signals, copied transfers and generation-tagged handles, served from the generator's constant service, partition and interrupt rows |
 | `src/arch/common/` | Architecture-neutral code every architecture links as is: the Secure Partition gate dispatch, fault recovery, scheduler, the SP-side PSA API, and the NS FF-M gateway bodies, all written over the `wolftrust/arch.h` primitives |
 | `src/arch/armv8m/` | Armv8-M mechanisms behind `wolftrust/arch.h`: reset entry, guest context switching, exception handlers, virtual SysTick, NVIC routing, table-driven SAU and MPU programming, the SVC trap decoder, the CMSE range checks, and the five NS veneers |
+| `src/arch/aarch64/` | AArch64 mechanisms: the EL3 monitor (entry, vector table, console, ESR decoder, monitor calls), the PL011 driver, the freestanding `memset`/`memcpy`, and the Secure EL1 entry |
 | `src/client/` | OS-neutral FF-M, storage, firmware-update, HSM, and VNET client transports |
 | `src/sched/` | Static coroutine and tasklet scheduling |
 | `src/services/` | HSM relay, vault, storage, attestation, firmware update, and VNET service code |
@@ -17,6 +18,8 @@
 | `src/vnet/` | Secure virtual Ethernet data plane |
 | `port/<soc>/` | One registered port: `port.json`, the memory map and registers, the platform hooks with the SAU and MPU tables, the flash and RNG drivers and their chip drivers, and the object owners ([Ports](Ports.md) lists them) |
 | `port/common/` | What every port shares: the flash and RNG contracts and their cores, and under `armv8m/` the layout, partitions, platform skeleton, SAU window backend and linker script |
+| `port/qemuvirt/` | QEMU `virt` (`secure=on`) SoC facts: memory map, GIC and PL011 bases, EL3 board hooks |
+| `port/versal/` | AMD Versal SoC facts (the QEMU `xlnx-versal-virt` variant today): OCM and DDR bands, GIC-500 and PS UART bases, EL3 board hooks |
 | `mk/` | Build fragments: `common.mk` (every rule shared by all targets), `arch-<arch>.mk` (toolchain and architecture sources), `target-<soc>.mk` (SoC sources, placement, and image checks) |
 | `tools/manifest/` | Manifest validation and C/header generation |
 | `tools/footprint/` | The flash classifier and its rules files, which split a linked map by category for the size gates |

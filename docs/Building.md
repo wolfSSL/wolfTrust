@@ -138,6 +138,15 @@ The generator also checks the manifest against the port's
 layout. Without `WT_FWU=1` it leaves the update partition out
 (`--exclude-partition PARTITION_FWU`).
 
+AArch64 manifests (`--address-bits 64`) may add an optional top-level
+`ffa` section with one entry per Secure Partition domain: the FF-A
+partition properties of DEN0077A Table 5.1 (`uuids`, `execution_contexts`,
+`runtime_el`, `messaging`, `ns_interrupt_action`, `boot_info_register`).
+The generator emits them as a separate `wt_generated_ffa_partitions` table
+declared by `wolftrust/arch/aarch64/ffa_manifest.h`; manifests without the
+section generate exactly what they did before, and a 32-bit target rejects
+the section.
+
 ## Build controls
 
 Examples:

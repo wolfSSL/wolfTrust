@@ -106,6 +106,18 @@ test-target:
 		    $(call WT_SCENARIOS,$(p)) || exit 1;) \
 	fi
 
+# AArch64 twin of test-target on QEMU (virt GICv2/GICv3, xlnx-versal-virt);
+# auto-detect qemu-system-aarch64 + aarch64-none-elf (or WT_TARGET_SCENARIOS=1),
+# skip explicitly otherwise. MACHINE/GIC/CPU/SMP pass through to the runner.
+WT_QEMU_A_SCENARIOS ?= smoke
+test-target-a:
+	@if ! tests/target/detect_qemu_a.sh >/dev/null 2>&1; then \
+		echo "SKIP: AArch64 QEMU scenarios ($$(tests/target/detect_qemu_a.sh 2>&1))"; \
+	else \
+		MACHINE="$(MACHINE)" GIC="$(GIC)" CPU="$(CPU)" SMP="$(SMP)" \
+			tests/target/run_suite.sh qemu-a $(WT_QEMU_A_SCENARIOS); \
+	fi
+
 # Real hardware suite, the on-silicon counterpart of test-target, on the host
 # that owns the board's probe: WT_HW_TIER=smoke runs the eight scenarios every
 # board runs, qualification adds the port's merge-gating extras. Skips without

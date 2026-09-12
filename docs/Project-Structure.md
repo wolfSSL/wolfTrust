@@ -23,8 +23,8 @@
 | `tools/measure/` | Guest-measurement record patching before image signing |
 | `tools/handoff/` | Boot-handoff record generation and validation for emulator runs and host tests |
 | `tests/host/` | Native unit and integration suites |
-| `tests/target/` | The emulator runner, the hardware runner, the scenario table and judge, the port profiles and the provisioning control for every port |
-| `tests/firmware/` | Bare-metal, Zephyr, FreeRTOS, conformance, and VNET guest images |
+| `tests/target/` | The emulator runner, the hardware runner, the scenario table and judge, the port profiles and the provisioning control for every port; `run_qemu_a_scenario.sh` runs the QEMU AArch64 scenarios |
+| `tests/firmware/` | Bare-metal, Zephyr, FreeRTOS, conformance, VNET, and AArch64 EL3 smoke images |
 | `tests/upstream/` | Fetch and integration helpers for pinned external validation suites |
 | `lib/` | Git submodules for wolfSSL, wolfPSA, wolfHSM, wolfCOSE, wolfHAL, and wolfIP |
 | `.github/workflows/` | Build, test, dependency, fuzz, and wiki synchronization workflows |

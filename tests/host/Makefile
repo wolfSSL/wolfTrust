@@ -42,8 +42,8 @@ UNIT_SUITES := domain manifest manifest_ports lifecycle monitor guest_verify rol
     keystore_isolation \
     attestation_service attestation attestation_token \
     attestation_golden attestation_negatives attestation_replay \
-    attestation_iak attestation_hmac attest_restore ffm_domain sp_layout tasklet_priv port_binding silicon_rev boot_handoff \
-    spm_gate \
+    attestation_iak attestation_hmac attest_restore ffm_domain sp_layout \
+    port_binding boot_handoff ffa_abi spm_gate \
     flash_nvm ffm_veneer secure_layout \
     vault_service storage_service ps_service keystore_ipc negatives qcbor_shim \
     fwu_service runtime_verify psa_ffm_client psa_storage_client vnet_relay \

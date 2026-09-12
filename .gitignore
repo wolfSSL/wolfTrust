@@ -2,6 +2,7 @@
 /build/
 /interface-footprint/
 tests/firmware/*/build/
+/build-aarch64-*/
 tests/firmware/stm32h563-vnet/stm32h563_OTP.bin
 *.o
 /wolftrust

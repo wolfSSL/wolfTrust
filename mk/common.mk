@@ -501,6 +501,7 @@ ifeq ($(WT_ENGINE),native)
 WOLFHSM_SECURE_SRCS := $(filter %/wh_nvm.c %/wh_nvm_flash.c %/wh_flash_unit.c \
     %/wh_lock.c %/wh_utils.c %/wh_keyid.c,$(WOLFHSM_SECURE_SRCS))
 endif
+WOLFHSM_SECURE_SRCS += $(ARCH_WOLFHSM_SRCS)
 
 WOLFCRYPT_SECURE_SRCS := \
     $(WOLFSSL_DIR)/wolfcrypt/src/aes.c \
@@ -791,6 +792,7 @@ SPM_CORE_OBJS := $(patsubst %.c,$(BUILD_DIR)/sec_spm_%.o,$(notdir $(SPM_CORE_SRC
 ARCH_TREE_SRCS ?=
 ARCH_ASM_SRCS ?=
 ARCH_TREE_OBJS := $(foreach s,$(ARCH_TREE_SRCS) $(ARCH_ASM_SRCS),$(BUILD_DIR)/wt_sec_$(notdir $(basename $(s))).o)
+ARCH_SECURE_OBJS ?= $(ARCH_TREE_OBJS)
 
 ALL_SECURE_OBJS := $(strip \
     $(HSM_SECURE_BASE_OBJS) \
@@ -802,7 +804,7 @@ ALL_SECURE_OBJS := $(strip \
     $(WT_IF_LIB_OBJS) \
     $(WT_IF_WOLFCRYPT_OBJS) \
     $(WT_IF_WOLFHSM_OBJS) \
-    $(ARCH_TREE_OBJS) \
+    $(ARCH_SECURE_OBJS) \
     $(MANIFEST_OBJ))
 
 ifneq ($(WT_INTERFACE_PROFILE_HEADER),)
@@ -2119,6 +2121,9 @@ $(BUILD_DIR)/wt_sec_%.o: $(ROOT)/src/sync/%.c $(MANIFEST_GEN_H) \
 	$(CC) $(SECURE_CFLAGS) -c -o $@ $<
 
 $(BUILD_DIR)/wt_sec_%.o: $(WOLFHSM_RUNNER_DIR)/%.c $(WOLFHSM_CFG_H) $(BUILD_MODE_STAMP) | $(BUILD_DIR)
+	$(CC) $(SECURE_CFLAGS) -c -o $@ $<
+
+$(BUILD_DIR)/wt_sec_%.o: $(ROOT)/port/common/$(ARCH)/%.c $(PORT_HEADERS) $(WOLFHSM_CFG_H) $(BUILD_MODE_STAMP) | $(BUILD_DIR)
 	$(CC) $(SECURE_CFLAGS) -c -o $@ $<
 
 $(BUILD_DIR)/wt_sec_%.o: $(PORT_DIR)/%.c $(PORT_HEADERS) $(WOLFHSM_CFG_H) $(BUILD_MODE_STAMP) | $(BUILD_DIR)

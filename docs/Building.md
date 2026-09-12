@@ -124,6 +124,8 @@ applies the `manifest/vnet.json` overlay and `WT_CONFORMANCE=1` the
 `manifest/conformance.json` overlay; a port registers the variants it
 supports in `port/<soc>/port.json` (`build.variants`), and
 `build.variant_profiles` limits a variant to the profiles its layout fits.
+The default input is `port/stm32h563/manifest.json`; AArch64 targets use
+`port/qemuvirt/manifest.json` and `port/versal/manifest.json`.
 
 ```sh
 make CONFIG_VNET=y WT_MAX_GUESTS=2

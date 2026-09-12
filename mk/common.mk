@@ -1871,9 +1871,10 @@ ifeq ($(words $(WT_PLATFORM_CAPABILITIES) $(WT_PLATFORM_MAX_DOMAINS) $(WT_PLATFO
 else
 $(error the WT_PLATFORM_* capabilities are unset (mk/arch-$(ARCH).mk))
 endif
+MANIFEST_ARCH_OPTS ?= --address-bits 32
 MANIFEST_GEN_ARGS := --supported-features 0x1 \
     --supported-framework-version $(WT_PSA_FRAMEWORK_VERSION_VALUE) \
-    --address-bits 32 \
+    $(MANIFEST_ARCH_OPTS) \
     --platform-capabilities $(WT_PLATFORM_CAPABILITIES) \
     --platform-max-domains $(WT_PLATFORM_MAX_DOMAINS) \
     --platform-max-memory-resources $(WT_PLATFORM_MAX_MEMORY_RESOURCES) \

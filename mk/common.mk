@@ -112,6 +112,7 @@ endif
 WT_HANDLER_IRQ_PROBE ?= 0
 WT_REMEASURE_PROBE ?= 0
 WT_BOOTUPDATE_PROBE ?= 0
+WT_TABLES_NEGATIVE ?= 0
 WT_CONFORMANCE ?= 0
 # Fault recovery: restart a faulted Secure Partition, or a faulted guest.
 WT_SP_RESTART ?= 1
@@ -412,6 +413,9 @@ endif
 # An HMAC attestation key is held in the attestation partition, never the crypto service.
 ifeq ($(WT_ATTEST_KEY),hmac)
 MANIFEST_EXCLUDE += --drop-dependency PARTITION_ATTEST=SERVICE_HSM
+endif
+ifeq ($(WT_TABLES_NEGATIVE),1)
+SECURE_CFLAGS += -DWT_TABLES_NEGATIVE=1
 endif
 # Hardware guest-flash write protection: refuse to launch a guest whose image
 # sectors are not WRP-protected, so a peer Non-secure guest cannot reprogram a

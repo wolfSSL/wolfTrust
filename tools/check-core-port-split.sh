@@ -89,7 +89,7 @@ selftest() {
   [ -z "$(spm_includes "$dir/spm_ok.c")" ] || { echo "SELFTEST FAIL: spm_ok.c flagged"; fails=$((fails + 1)); }
   [ -n "$(spm_includes "$dir/spm_bad.c")" ] || { echo "SELFTEST FAIL: spm_bad.c passed"; fails=$((fails + 1)); }
   printf 'unsigned fid = 0x84000063u; /* 0xC4000066 */\n' > "$dir/fid.c"
-  printf 'unsigned id = 0x8000u; unsigned oem = 0xC3800004u;\n' > "$dir/nofid.c"
+  printf 'unsigned id = 0x8000u; unsigned oem = 0xC3000004u;\n' > "$dir/nofid.c"
   check() { # expect(hit|clean) regex file
     local got
     got="$(strip_comments "$3" | grep -cE "$2" || true)"

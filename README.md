@@ -1,35 +1,44 @@
 # wolfTrust
 
-wolfTrust is a Secure Partition Manager (SPM) and secure-services runtime
-designed for Cortex-M targets. It separates reusable policy and service code
-from architecture- and target-specific execution and protection code. The
+wolfTrust is a Secure Partition Manager (SPM) and secure-services runtime for
+Arm Cortex-M and Cortex-A targets. It separates reusable policy and service
+code from architecture- and target-specific execution and protection code. The
 common runtime provides interprocess communication (IPC) through the Arm
 Platform Security Architecture (PSA) Firmware Framework for M (FF-M), manifest
 policy, lifecycle management, scheduling, fault recovery, and PSA services.
 
-The only currently supported and validated reference implementation combines
-the Armv8-M adapter with the STM32H563 Cortex-M33 port. Support for additional
-Cortex-M ports is an intended extension point. Such ports may reuse the common
-runtime and, where applicable, the Armv8-M layer. Cortex-A support is an
-architectural goal, not a current capability. It will require a new adapter and
-changes to current internal execution and protection contracts; the design goal
-is to preserve the public manifest, service, IPC, and PSA API contracts.
+Two architecture ports share that runtime:
+
+- **Armv8-M** with the STM32H563 Cortex-M33 port, the reference
+  implementation validated on hardware.
+- **AArch64** (Cortex-A), a Trusted Firmware-A replacement: an EL3 monitor
+  that is the Arm Firmware Framework for A-profile (FF-A) Secure Partition
+  Manager Dispatcher (SPMD), a Secure EL1 Secure Partition Manager Core (SPMC)
+  that runs the same common runtime, and Secure Partitions at Secure EL0.
+  Normal-world clients reach the services over FF-A v1.2. This port is
+  validated under QEMU on `virt` (GICv2 and GICv3) and `xlnx-versal-virt`; no
+  Cortex-A silicon port is validated yet. See
+  [FF-A Compatibility](docs/FF-A-Compatibility.md).
+
+Both ports keep the public manifest, service, IPC, and PSA API contracts;
+AArch64 manifests add an optional FF-A section. Additional Cortex-M and
+Cortex-A ports are an intended extension point.
 
 ## Architecture
 
 ```mermaid
 flowchart TB
-    BOOT[Trusted first-stage loader<br/>current reference: wolfBoot]
+    BOOT[Trusted first-stage loader<br/>Armv8-M reference: wolfBoot]
 
     subgraph APP[Application domains]
-        GA[Cortex-M client A<br/>Zephyr, FreeRTOS, or bare metal]
-        GB[Optional Cortex-M client B<br/>Zephyr, FreeRTOS, or bare metal]
+        GA[Client A<br/>Cortex-M guest or Cortex-A Normal world]
+        GB[Optional client B<br/>Cortex-M guest or Cortex-A Normal world]
     end
 
     subgraph PORT[Architecture and target ports]
-        GW[Client gateway<br/>current: five Armv8-M CMSE veneers]
-        ARCH[Architecture adapter<br/>current: Armv8-M]
-        TARGET[Target and board port<br/>current: STM32H563]
+        GW[Client gateway<br/>Armv8-M: five CMSE veneers<br/>AArch64: FF-A through the EL3 SPMD]
+        ARCH[Architecture adapter<br/>Armv8-M, or AArch64 EL3 SPMD and Secure EL1 SPMC]
+        TARGET[Target and board port<br/>STM32H563; QEMU virt and Versal]
         GW --- ARCH
         ARCH --- TARGET
     end
@@ -74,10 +83,10 @@ flowchart TB
     ST --> WC
     AT --> COSE
     AT --> WC
-    TARGET -->|current register and RNG access| HAL
+    TARGET -->|STM32H563 register and RNG access| HAL
 ```
 
-### Current reference port
+### Current reference ports
 
 On the STM32H563 reference chain, wolfBoot authenticates wolfTrust, Armv8-M
 TrustZone isolates the Secure runtime from Non-secure guests, and STM32 Global
@@ -92,10 +101,19 @@ current reference port, not a requirement imposed on every intended port.
 - [STM32L562](docs/STM32L562-Guide.md) (STM32L562E-DK)
 - [MCX N947](docs/MCXN947-Guide.md) (FRDM-MCXN947)
 - [MIMXRT700](docs/MIMXRT700-Guide.md) (MIMXRT700-EVK)
+- [AArch64](docs/Porting.md) (QEMU virt and xlnx-versal-virt)
 
-Build with `TARGET=<port>` and run the emulator scenarios with
-`make test-target TARGET=<port>`. [Ports](docs/Ports.md) has each port's
+Build an Armv8-M port with `TARGET=<port>` and run the emulator scenarios
+with `make test-target TARGET=<port>`. [Ports](docs/Ports.md) has each port's
 engines, scenarios and hardware fixture.
+
+On the QEMU AArch64 cells, the EL3 monitor boots first, programs the GIC, and
+enters the Secure EL1 SPMC, which runs each Secure Partition at Secure EL0
+under its own stage-1 translation table. A Normal-world payload at NS-EL1
+reaches the services through FF-A direct requests that carry the PSA client
+calls. No wolfBoot AArch64 port exists yet, so these targets have no
+authenticated boot or boot handoff record; the handoff region is empty and
+the services that depend on it fail closed.
 
 ## Quick start
 
@@ -126,6 +144,19 @@ Target runners assemble the wolfBoot-to-wolfTrust chain, patch
 signature-covered guest measurements into wolfTrust, and then sign the
 wolfTrust image.
 
+The AArch64 build needs the `aarch64-none-elf-` toolchain, and its scenarios
+need `qemu-system-aarch64`; the `ghcr.io/wolfssl/wolfboot-ci-aarch64`
+container carries both:
+
+```sh
+make ARCH=aarch64 TARGET=qemuvirt
+make test-target-a
+```
+
+The AArch64 build produces the EL3 monitor (`build/wolftrust_el3.elf`) and
+the Secure EL1 SPMC (`build/wolftrust.elf`).
+
+Build both PSA reference guests with:
 Build both PSA reference guests (the second one runs on a
 `WT_MAX_GUESTS=2` Secure image) with:
 
@@ -142,6 +173,7 @@ make test
 make test-target
 make test-target TARGET=mimxrt700
 make test-target TARGET=mcxn947
+make test-target-a
 make test-conformance
 make test-hardware TARGET=stm32h563
 make test-hardware TARGET=mcxn947
@@ -150,7 +182,9 @@ make test-hardware TARGET=mcxn947
 `make test-target` runs the port's smoke tier under M33MU (`WT_TIER=all` for
 every scenario): the STM32H563 default skips explicitly when M33MU is
 unavailable, and `TARGET=mimxrt700` or `TARGET=mcxn947` builds its pinned
-emulator and wolfBoot first stage itself.
+emulator and wolfBoot first stage itself. `make test-target-a` runs the AArch64
+scenarios under QEMU and skips explicitly when QEMU or the AArch64 toolchain is
+unavailable.
 `make test-conformance` instead runs its 20-test host subset and warns that it
 is not full emulator or hardware evidence. `make test-hardware` skips when
 board detection fails; on hosts without `lsusb`, a missing ST-Link can instead
@@ -166,11 +200,13 @@ documentation source:
 
 - [Getting Started](docs/Getting-Started.md)
 - [Architecture](docs/Architecture.md)
+- [Crypto Engines](docs/Crypto-Engines.md)
 - [Security Model](docs/Security-Model.md)
 - [Threat Model](docs/Threat-Model.md)
 - [API Reference](docs/API-Reference.md)
 - [Services](docs/Services.md)
 - [TF-M Compatibility](docs/TF-M-Compatibility.md)
+- [FF-A Compatibility](docs/FF-A-Compatibility.md)
 - [Macros](docs/Macros.md)
 - [Footprint](docs/Footprint.md)
 - [Porting](docs/Porting.md)

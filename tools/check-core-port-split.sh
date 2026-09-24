@@ -33,7 +33,7 @@ PORT_ARCH_DEF='^[A-Za-z_][A-Za-z0-9_ *]*[[:space:]*]wt_arch_[a-z0-9_]+[[:space:]
 # The arch-neutral SPM (src/spm/) reaches the rest of wolfTrust only here.
 SPM_INCLUDE='^[[:space:]]*#[[:space:]]*include[[:space:]]*"'
 SPM_ALLOWED='"(psa/[a-z_]+|wolftrust/(spm_[a-z_]+|manifest|types|static_assert|zeroize|arch|platform))\.h"'
-FFA_FID='\b0x[8Cc]40000[6-9A-Fa-f][0-9A-Fa-f][uU]?\b'
+FFA_FID='\b0[xX][8Cc]40000[6-9A-Fa-f][0-9A-Fa-f]([uU]([lL]{1,2})?|[lL]{1,2}[uU]?)?\b'
 
 # Replace every block comment with newlines so line numbers survive.
 strip_comments() { # file
@@ -76,7 +76,7 @@ scan_code() { # kind  label  regex  files...   (comments stripped)
 }
 
 selftest() {
-  local dir fails=0
+  local dir fails=0 lines
   dir="$(mktemp -d)"
   printf 'int f(void) { return MPU->CTRL; } /* PendSV */\n' > "$dir/m.c"
   printf 'int g(void) { return SCTLR_EL1; }\n' > "$dir/a.c"
@@ -89,6 +89,7 @@ selftest() {
   [ -z "$(spm_includes "$dir/spm_ok.c")" ] || { echo "SELFTEST FAIL: spm_ok.c flagged"; fails=$((fails + 1)); }
   [ -n "$(spm_includes "$dir/spm_bad.c")" ] || { echo "SELFTEST FAIL: spm_bad.c passed"; fails=$((fails + 1)); }
   printf 'unsigned fid = 0x84000063u; /* 0xC4000066 */\n' > "$dir/fid.c"
+  printf 'unsigned a = 0X84000063U;\nunsigned long b = 0x84000063UL;\nunsigned long long c = 0xc4000066ull;\nunsigned long d = 0xC400006ALu;\nunsigned e = 0x8400006f;\n' > "$dir/fidspell.c"
   printf 'unsigned id = 0x8000u; unsigned oem = 0xC3000004u;\n' > "$dir/nofid.c"
   check() { # expect(hit|clean) regex file
     local got
@@ -104,6 +105,8 @@ selftest() {
   check hit "$PORT_ARCH_DEF" "$dir/portdef.c"
   check clean "$PORT_ARCH_DEF" "$dir/portcall.c"
   check hit "$FFA_FID" "$dir/fid.c"
+  lines="$(grep -cE "$FFA_FID" "$dir/fidspell.c" || true)"
+  [ "$lines" -eq 5 ] || { echo "SELFTEST FAIL: $lines of 5 FF-A id spellings matched"; fails=$((fails + 1)); }
   check clean "$FFA_FID" "$dir/nofid.c"
   rm -rf "$dir"
   if [ "$fails" -ne 0 ]; then echo "SELFTEST: $fails failure(s)"; exit 1; fi

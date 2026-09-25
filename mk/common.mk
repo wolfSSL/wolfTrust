@@ -1290,7 +1290,9 @@ $(CONF_UPSTREAM_SRCS): $(UPSTREAM_STAMP) ;
 # out-vector, a PROGRAMMER ERROR on LP64 targets; identical bytes on 32-bit.
 $(UPSTREAM_STAMP): $(ROOT)/tests/upstream/fetch_psa_arch_tests.sh \
     $(ROOT)/tests/upstream/psa-arch-tests-storage-flags.patch \
-    $(ROOT)/tests/upstream/psa-arch-tests-attestation-buffer.patch | $(BUILD_DIR)
+    $(ROOT)/tests/upstream/psa-arch-tests-attestation-buffer.patch \
+    $(ROOT)/tests/upstream/psa-arch-tests-ec-overflow.patch \
+    $(ROOT)/tests/upstream/psa-arch-tests-lp64-addr.patch | $(BUILD_DIR)
 	$(ROOT)/tests/upstream/fetch_psa_arch_tests.sh \
 		$(BUILD_DIR)/upstream/psa-arch-tests
 	git -C $(BUILD_DIR)/upstream/psa-arch-tests apply --reverse --check \

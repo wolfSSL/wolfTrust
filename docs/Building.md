@@ -216,6 +216,10 @@ guest addresses or sizes also requires matching manifest, guest linker,
 emulator-load, flash, and measurement-record settings. See
 [Macros](Macros.md) for the supported values, the build profiles, and what
 each add-on costs.
+The AArch64 build keeps `WT_LTO=0` and refuses `1`: its linker script places
+the isolation bands, and the EL3 symbol guard audits the monitor archive, by
+object name.
+
 
 ## Reference guests
 

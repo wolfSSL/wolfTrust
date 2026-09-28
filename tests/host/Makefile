@@ -51,7 +51,7 @@ UNIT_SUITES := domain manifest manifest_ports lifecycle monitor guest_verify rol
     fwu_service runtime_verify psa_ffm_client psa_storage_client vnet_relay \
     psa_headers nvm_boot conf_nvm_sync fwu_restore spm_start layout_config boot_seed \
     manifest_render port_flash h5_rng fabric_sau ns_entry_scrub \
-    footprint_classify spm_core psa_ffa_transport
+    footprint_classify spm_core acs_pal psa_ffa_transport
 # A registered port's own suites (tests/host/<soc>_*/) run without a shared edit.
 UNIT_SUITES += $(filter-out $(UNIT_SUITES),$(patsubst %/Makefile,%,$(wildcard \
     $(addsuffix _*/Makefile,$(notdir $(patsubst %/port.json,%,$(wildcard ../../port/*/port.json)))))))

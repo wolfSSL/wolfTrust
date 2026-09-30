@@ -78,6 +78,52 @@ L3_REQUIRED = frozenset((
     "mspovfneg", "xnneg", "svcneg",
 ))
 
+# The AArch64 QEMU lane. Each cell is one qemu-system-aarch64 job; a job runs
+# the suite scenarios or the FF-A ACS groups on one crypto engine. family gates
+# the ci:qemu-virt and ci:qemu-versal labels; ci:aarch64 and ci:all run every
+# cell. The runner self-skips a scenario a cell or engine does not support, so
+# one list serves every cell.
+QEMU_A_IMAGE = "ghcr.io/wolfssl/wolfboot-ci-aarch64:v1.15"
+
+QEMU_A_FAMILIES = {"qemu-virt": "ci:qemu-virt", "qemu-versal": "ci:qemu-versal"}
+
+QEMU_A_CELLS = (
+    {"name": "virt-gicv2-a35", "slug": "virt_gicv2_a35", "machine": "virt",
+     "target": "qemuvirt", "gic": 2, "cpu": "cortex-a35", "smp": 2,
+     "family": "qemu-virt"},
+    {"name": "virt-gicv3-a72", "slug": "virt_gicv3_a72", "machine": "virt",
+     "target": "qemuvirt", "gic": 3, "cpu": "cortex-a72", "smp": 2,
+     "family": "qemu-virt"},
+    {"name": "versal-virt", "slug": "versal_virt", "machine": "versal-virt",
+     "target": "versal", "gic": 3, "cpu": "cortex-a72", "smp": 4,
+     "family": "qemu-versal"},
+)
+
+QEMU_A_SUITE = (
+    "smoke", "boot", "boot-smp2", "positive-secure", "crossdomain",
+    "spfaultneg", "tablesneg", "proofneg", "manifestneg", "keystoreneg",
+    "spbudgetneg", "panicneg", "ffa-direct", "ffa-sint", "ns-smoke",
+    "ffa-discovery", "ffa-guest-direct", "psci", "psci-el2", "parkneg",
+    "rdistneg", "tickneg", "el2dirtyneg", "ffa-preempt", "positive", "guest1",
+    "smcfuzz", "secramneg", "resetneg", "ffa-memneg", "hsmattackneg",
+    "attestneg", "vaultrecover", "vaultrecoversec", "confboot", "storage",
+    "devstorage", "devattest", "devcrypto",
+)
+QEMU_A_ACS = (
+    "ffaacs-discovery", "ffaacs-direct", "ffaacs-memory", "ffaacs-notify",
+    "ffaacs-indirect", "ffaacs-interrupts",
+)
+
+# smoke: the catch-most subset, mirroring the M33MU smoke sets, on the
+# representative GICv3 virt cell (both engines) and the versal cell (native).
+# boot-smp2 and the ACS stay in the full tier.
+QEMU_A_SMOKE = ("smoke", "boot", "positive", "crossdomain", "ffa-direct",
+                "confboot", "devcrypto")
+QEMU_A_SMOKE_CELLS = {"virt-gicv3-a72": ENGINES, "versal-virt": ("native",)}
+
+QEMU_A_TARGETS = frozenset(cell["target"] for cell in QEMU_A_CELLS)
+
+
 PORT_ROOT = os.path.normpath(os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "port"))
 REPO_ROOT = os.path.dirname(PORT_ROOT)
@@ -93,7 +139,8 @@ def load_ports(root=PORT_ROOT):
     label_only: an unlabeled pull request runs none of this port."""
     ports = {}
     for name in sorted(os.listdir(root)):
-        if name == "common" or not os.path.isdir(os.path.join(root, name)):
+        if name == "common" or name in QEMU_A_TARGETS or \
+                not os.path.isdir(os.path.join(root, name)):
             continue
         path = os.path.join(root, name, "port.json")
         if not os.path.isfile(path):
@@ -125,6 +172,54 @@ def load_ports(root=PORT_ROOT):
 
 
 PORTS = load_ports()
+
+
+def qemu_a_entry(cell, engine, kind, tier, scenarios):
+    job = "%s_%s_%s" % ("el3" if kind == "suite" else "ffa_acs",
+                        cell["slug"], engine)
+    return {"kind": kind, "tier": tier, "cell": cell["name"],
+            "slug": cell["slug"], "machine": cell["machine"],
+            "target": cell["target"], "gic": cell["gic"], "cpu": cell["cpu"],
+            "smp": cell["smp"], "engine": engine, "image": QEMU_A_IMAGE,
+            "scenarios": " ".join(scenarios), "job": job}
+
+
+def qemu_a_full(cell):
+    out = []
+    for engine in ENGINES:
+        out.append(qemu_a_entry(cell, engine, "suite", "full", QEMU_A_SUITE))
+        out.append(qemu_a_entry(cell, engine, "acs", "full", QEMU_A_ACS))
+    return out
+
+
+def qemu_a_smoke(cell):
+    return [qemu_a_entry(cell, engine, "suite", "smoke", QEMU_A_SMOKE)
+            for engine in QEMU_A_SMOKE_CELLS.get(cell["name"], ())]
+
+
+def qemu_a_plan(event, labels, cell_input):
+    """Every AArch64 job of one workflow run: a pull request gets the smoke
+    subset unless ci:all, ci:aarch64, or the cell's family label asks for the
+    full suite and ACS; a push, the schedule, or a dispatch gets the full tier
+    of the selected cells."""
+    out = []
+    for cell in QEMU_A_CELLS:
+        fam = QEMU_A_FAMILIES[cell["family"]]
+        if event == "pull_request":
+            full = ("ci:all" in labels or "ci:aarch64" in labels or
+                    fam in labels)
+        elif event == "workflow_dispatch":
+            full = cell_input in ("", "all", cell["name"], cell["family"])
+            if not full:
+                continue
+        else:
+            full = True
+        out.extend(qemu_a_full(cell) if full else qemu_a_smoke(cell))
+    return out
+
+
+def qemu_a_flat(tier):
+    return list(QEMU_A_SUITE if tier == "full" else QEMU_A_SMOKE)
 
 
 def group_name(port, profile, scenario):
@@ -359,6 +454,27 @@ def profile_of(port, scenario, requested):
         return None
     return "extended" if "extended" in found else found[0]
 
+QEMU_A_SELFTEST = (
+    ("pull_request", "", "", "versal-virt:smoke virt-gicv3-a72:smoke"),
+    ("pull_request", "ci:qemu-virt", "",
+     "versal-virt:smoke virt-gicv2-a35:full virt-gicv3-a72:full"),
+    ("pull_request", "ci:qemu-versal", "",
+     "versal-virt:full virt-gicv3-a72:smoke"),
+    ("pull_request", "ci:aarch64", "",
+     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
+    ("pull_request", "ci:all", "",
+     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
+    ("push", "", "",
+     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
+    ("schedule", "", "",
+     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
+    ("workflow_dispatch", "", "",
+     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
+    ("workflow_dispatch", "", "versal-virt", "versal-virt:full"),
+    ("workflow_dispatch", "", "qemu-virt",
+     "virt-gicv2-a35:full virt-gicv3-a72:full"),
+)
+
 
 def l3_gaps(port):
     """Problems with a port's level 3 bar on each profile: a required
@@ -411,10 +527,24 @@ def profile_gaps():
     return gaps
 
 
+def qemu_a_gaps():
+    """The AArch64 QEMU lane's event/label routing."""
+    gaps = []
+    for event, labels, cell_input, expect in QEMU_A_SELFTEST:
+        got = " ".join(sorted(set(e["cell"] + ":" + e["tier"] for e in
+                                  qemu_a_plan(event, labels.split(),
+                                              cell_input))))
+        if got != expect:
+            gaps.append("qemu_a_plan(%s, %r, %r) = %s, expected %s" % (
+                event, labels, cell_input, got, expect))
+    return gaps
+
+
 def selftest():
     """The registry, the routing properties, the engine rule and the level 3
     bar, run by the select job and by make test."""
-    gaps = registry_gaps() + routing_gaps() + profile_gaps()
+    gaps = (registry_gaps() + routing_gaps() + profile_gaps() +
+            qemu_a_gaps())
     for port in sorted(PORTS):
         for tier in ("smoke", "all"):
             for e in entries(port, tier, None):
@@ -468,6 +598,12 @@ def main():
                       help="every port's secure-image cross-builds")
     mode.add_argument("--get", metavar="FIELD",
                       help="one registry value of --port by dotted path")
+    mode.add_argument("--aarch64-plan", action="store_true",
+                      help="the AArch64 run's include list from "
+                           "GITHUB_EVENT_NAME, PR_LABELS, and CELL_INPUT")
+    mode.add_argument("--aarch64-flat", action="store_true",
+                      help="space-separated AArch64 scenario list for "
+                           "run_suite.sh qemu-a (with --tier)")
     mode.add_argument("--selftest", action="store_true",
                       help="check the registry and the event/label routing")
     args = parser.parse_args()
@@ -489,6 +625,14 @@ def main():
         print(json.dumps(ci_plan(os.environ.get("GITHUB_EVENT_NAME", ""),
                                  os.environ.get("PR_LABELS", "").split(),
                                  os.environ.get("PORT_INPUT", ""))))
+        return 0
+    if args.aarch64_plan:
+        print(json.dumps(qemu_a_plan(os.environ.get("GITHUB_EVENT_NAME", ""),
+                                     os.environ.get("PR_LABELS", "").split(),
+                                     os.environ.get("CELL_INPUT", ""))))
+        return 0
+    if args.aarch64_flat:
+        print(" ".join(qemu_a_flat(args.tier)))
         return 0
     if args.port is None:
         parser.error("--port is required")

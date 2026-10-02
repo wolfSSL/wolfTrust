@@ -43,8 +43,9 @@ UNIT_SUITES := domain manifest manifest_ports lifecycle monitor guest_verify rol
     attestation_service attestation attestation_token \
     attestation_golden attestation_negatives attestation_replay \
     attestation_iak attestation_hmac attest_restore ffm_domain sp_layout \
-    port_binding boot_handoff ffa_abi aarch64_esr aarch64_libc \
-    ffa_boot_info aarch64_tables aarch64_domain ffa_spmd aarch64_profile \
+    tasklet_priv port_binding silicon_rev boot_handoff ffa_abi aarch64_esr \
+    aarch64_libc ffa_boot_info aarch64_tables aarch64_domain ffa_spmd \
+    aarch64_profile \
     ffa_mem ffa_notif ffa_runtime spm_irq spm_gate \
     flash_nvm ffm_veneer secure_layout \
     vault_service storage_service ps_service keystore_ipc negatives qcbor_shim \

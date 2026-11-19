@@ -37,7 +37,12 @@ for s in "$@"; do
   echo "RUN: target/$s"
   if tests/target/run_target.sh "$port" "$s" > "$logdir/target-$s.log" 2>&1; then
     grep -F '  [check] ' "$logdir/target-$s.log" || true
-    if grep -q '^SKIP:' "$logdir/target-$s.log"; then
+    if [ "${WT_REQUIRE_SCENARIO_PASS:-0}" = 1 ] &&
+        ! grep -Eq "^PASS: (target|qemu-a)/([^/ ]+/)?$s( |$)" "$logdir/target-$s.log"; then
+      echo "FAIL: target/$s (required scenario did not report a real pass)"
+      tail -5 "$logdir/target-$s.log"
+      rc=1
+    elif grep -q '^SKIP:' "$logdir/target-$s.log"; then
       echo "SKIP: target/$s ($(grep -m1 '^SKIP:' "$logdir/target-$s.log" | sed -E 's/^SKIP: [^:]*: //'))"
     else
       echo "PASS: target/$s"

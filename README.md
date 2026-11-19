@@ -24,6 +24,12 @@ Both ports keep the public manifest, service, IPC, and PSA API contracts;
 AArch64 manifests add an optional FF-A section. Additional Cortex-M and
 Cortex-A ports are an intended extension point.
 
+A Non-secure application can use TPM 2.0 or PKCS#11 instead of PSA Crypto:
+`CONFIG_TPM=y` runs wolfTPM's firmware TPM in `SERVICE_TPM`, and
+`CONFIG_PKCS11=y` runs wolfPKCS11 in `SERVICE_PKCS11`, each as a Secure
+Partition over the selected `WT_ENGINE`. See the
+[TPM 2.0 Interface](docs/TPM.md), the [PKCS#11 Interface](docs/PKCS11.md),
+and [Interface Profiles](docs/Interface-Profiles.md).
 ## Architecture
 
 ```mermaid

@@ -425,6 +425,9 @@ WT_ENGINE=hsm tests/target/run_qemu_a_scenario.sh hsmattackneg
 
 `make test-target-a` runs a quick subset (`WT_QEMU_A_SCENARIOS`); CI runs
 every scenario below on the three cells under both engines.
+common scenarios below on all three cells under both engines. The TPM 2.0
+and PKCS#11 interfaces are Armv8-M only; the AArch64 ports refuse
+`CONFIG_TPM=y` and `CONFIG_PKCS11=y`.
 
 ## Hardware
 The runner auto-detects `qemu-system-aarch64` and the `aarch64-none-elf`

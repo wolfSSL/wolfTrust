@@ -26,12 +26,27 @@ ifneq ($(WT_ISOLATION_LEVEL),3)
 $(error only isolation level 3 is implemented (WT_ISOLATION_LEVEL=$(WT_ISOLATION_LEVEL)))
 endif
 ARCH_CFLAGS += -DWT_ISOLATION_LEVEL=$(WT_ISOLATION_LEVEL)
+# The SPMC stack, guest count, Normal-world PSA Crypto and update partition keep
+# the values the QEMU suite was validated with; the Armv8-M defaults differ.
+WT_SPM_STACK_SIZE ?= 0x4000
+WT_SECURE_PSA ?= 0
+WT_FWU ?= 1
+WT_MAX_GUESTS ?= 2
+# The ports keep RAM-backed NVM and test entropy (port/common/aarch64).
+PORT_SHARED_SRCS :=
+# TPM 2.0 and PKCS#11 have no AArch64 manifest variant yet.
+ifneq ($(filter y,$(CONFIG_TPM) $(CONFIG_PKCS11)),)
+$(error CONFIG_TPM/CONFIG_PKCS11 is not supported on ARCH=aarch64)
+endif
 
 # Level 3 layer shared by every AArch64 port: the board's memory_map.h names
 # WT_L3_BAND_BASE and port/common/aarch64/l3_layout.h places every Secure band
 # from it; the build reads them back, and an unreadable layout stops it.
 PORT_COMMON_DIR := $(ROOT)/port/common/aarch64
 PORT_HEADERS += $(wildcard $(PORT_COMMON_DIR)/*.h)
+# mk/layout.mk is Armv8-M only; these ports take just the include paths.
+WT_LAYOUT_CFLAGS := -I$(ROOT)/include -I$(PORT_DIR)
+WT_LAYOUT_CFLAGS_ABS := -I$(abspath $(ROOT)/include) -I$(abspath $(PORT_DIR))
 # A band overridden on the command line reaches the tool too, so the compiler,
 # the linker and the manifest check all see the same layout.
 WT_L3_OVERRIDABLE := WT_SPM_BOOT_INFO_PA WT_SPM_TABLE_POOL_PA WT_SPM_IMAGE_PA \
@@ -181,7 +196,9 @@ SECURE_CMSE_IMPLIB :=
 ARCH_LINK_OUTPUTS :=
 # The core is not entered yet; keep it linked so the closure is proven.
 ARCH_LDFLAGS := -Wl,--undefined=wt_boot_run
-# The manifest must grant exactly the keystore bands the shared layout places.
+# The manifest must grant exactly the bands the shared layout places, and the
+# linked map must keep every object's writable state in its declared owner
+# band.
 define arch_image_checks
 	$(WT_L3_TOOL) --check-manifest $(MANIFEST_INPUT) $(PORT_DIR)/memory_map.h \
 		|| { rm -f $(SECURE_ELF); exit 1; }

@@ -15,9 +15,9 @@ PORT_HEADERS := $(wildcard $(PORT_DIR)/*.h)
 # in the manifest that also hosts Arm's test partitions.
 TARGET_CONF_DIR := $(ROOT)/port/common/aarch64/conformance
 ifeq ($(WT_CONFORMANCE),1)
-MANIFEST_INPUT := $(PORT_DIR)/manifest-conformance.json
+WT_PORT_MANIFEST := $(PORT_DIR)/manifest-conformance.json
 else
-MANIFEST_INPUT := $(PORT_DIR)/manifest.json
+WT_PORT_MANIFEST := $(PORT_DIR)/manifest.json
 endif
 
 WT_EL3_TEXT_BASE ?= 0xFFFC0000

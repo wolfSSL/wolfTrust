@@ -91,6 +91,16 @@ OWNER_REGIONS = {
     "conf-server": ("_s_conf_server_data", "_e_conf_server_data"),
     "conf-driver": ("_s_conf_driver_data", "_e_conf_driver_data"),
 }
+# AArch64 keeps S-EL1 state in the private SPM RAM window and one conformance
+# band; the other partition bands keep their per-owner bounds.
+AARCH64_OWNER_REGIONS = dict(OWNER_REGIONS, **{
+    "spm": ("__data_start", "__spm_ram_end"),
+    "conf": ("_s_conf_data", "_e_conf_data"),
+})
+OWNER_PROFILES = {
+    "armv8m": OWNER_REGIONS,
+    "aarch64": AARCH64_OWNER_REGIONS,
+}
 SHARED_OWNER = "shared"
 SPM_OWNER = "spm"
 # The SPM also owns the secure stacks the linker script places by section.
@@ -1076,6 +1086,44 @@ def self_test():
             print("self-test did not reject %s: %s" %
                   (label, ", ".join(errors)), file=sys.stderr)
             return False
+
+    aarch_symbols = list(good) + parse_nm("\n".join((
+        "40000000 ? __data_start",
+        "40008000 ? __spm_ram_end",
+        "40020000 ? _s_conf_data",
+        "40021000 ? _e_conf_data",
+    )))
+    aarch_regions = [
+        Region("RAM", 0x40000000, 0x8000, True),
+        Region("CONFDATA", 0x40020000, 0x1000, True),
+    ]
+    aarch_sections = [
+        Section(".data", ".data.spm", 0x40000000, 4,
+                "build/sec_monitor.o"),
+        Section(".conf_bss", ".bss.conf", 0x40020000, 4,
+                "build/conf_sec_conf_nvm_sync.o"),
+    ]
+    aarch_owners_text = (SELF_TEST_OWNERS +
+                         "conf_sec_conf_nvm_sync.o conf\n")
+    aarch_owners, owner_errors = parse_owners(aarch_owners_text)
+    errors = validate_ownership(
+        aarch_symbols, aarch_regions, aarch_sections, aarch_owners,
+        owner_regions=AARCH64_OWNER_REGIONS)
+    if owner_errors or errors:
+        print("self-test valid AArch64 ownership rejected: %s" %
+              ", ".join(owner_errors + errors), file=sys.stderr)
+        return False
+    misplaced = [aarch_sections[0], Section(
+        ".bss", ".bss.conf", 0x40000004, 4,
+        "build/conf_sec_conf_nvm_sync.o")]
+    errors = validate_ownership(
+        aarch_symbols, aarch_regions, misplaced, aarch_owners,
+        owner_regions=AARCH64_OWNER_REGIONS)
+    if not any("conf object places writable state outside its region" in error
+               for error in errors):
+        print("self-test accepted AArch64 conformance state in SPM RAM",
+              file=sys.stderr)
+        return False
 
     regions, sections = parse_map(render_map(placed))
     errors = validate_ownership(

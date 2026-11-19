@@ -21,7 +21,8 @@ endif
 WT_TEST_PROFILES ?= $(if $(filter command line environment,$(origin WT_PROFILE)),$(WT_PROFILE),default extended)
 include mk/profile.mk
 include mk/target-$(TARGET).mk
-include mk/layout.mk
+# A port that ships its own manifest (WT_PORT_MANIFEST) also owns its layout.
+include $(if $(WT_PORT_MANIFEST),,mk/layout.mk)
 include mk/arch-$(ARCH).mk
 include mk/common.mk
 

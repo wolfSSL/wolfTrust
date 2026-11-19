@@ -139,7 +139,7 @@ QEMU_A_ACS = (
 QEMU_A_SMOKE = ("smoke", "boot", "positive", "crossdomain", "ffa-direct",
                 "confboot", "devcrypto")
 QEMU_A_SMOKE_CELLS = {"virt-gicv3-a72": ENGINES, "versal-virt": ("native",)}
-
+# The Armv8-M registry below does not describe the QEMU lane's targets yet.
 QEMU_A_TARGETS = frozenset(cell["target"] for cell in QEMU_A_CELLS)
 
 

@@ -124,6 +124,7 @@ SRCS := ns.S ns.c
 # matching secure build (WT_NS_MANIFEST_INC).
 WT_NS_MANIFEST_INC ?=
 WOLFHSM_DIR ?= $(ROOT)/lib/wolfHSM
+WOLFSSL_DIR ?= $(ROOT)/lib/wolfSSL
 ifneq ($(filter 1,$(WT_NS_GUEST_PSA) $(WT_NS_GUEST_STORAGE) $(WT_NS_GUEST_MEMNEG) $(WT_RUN_CONFORMANCE)),)
 ifneq ($(WT_NS_MANIFEST_INC),)
 CFLAGS += -I$(WT_NS_MANIFEST_INC)
@@ -276,6 +277,9 @@ CFLAGS += -DWOLFSSL_USER_SETTINGS -DWT_NS_HEAP=1 -Icrypto \
     -DWOLFCOSE_LEAN -DWOLFCOSE_ENABLE_DEPRECATED_ALGS -DWOLFCOSE_NO_SIGN1_SIGN \
     -DWOLFCOSE_NO_ENCRYPT0 -DWOLFCOSE_NO_MAC0 -DWOLFCOSE_NO_KEY_ENCODE \
     -DWOLFCOSE_NO_KEY_DECODE
+# <psa/crypto.h> takes its PSA_WANT_* surface from this guest's wolfCrypt set.
+PSA_CFG_H := $(BUILD_DIR)/wolfpsa_cfg/crypto_config_generated.h
+CFLAGS += -I$(BUILD_DIR)/wolfpsa_cfg
 CONF_CFLAGS := $(filter-out -Werror,$(CFLAGS)) -Wno-unused-function \
     -Wno-unused-variable -Wno-unused-parameter -Wno-type-limits
 CONF_SRCS += crypto/ns_crypto_port.c crypto/psa_store_ns.c \
@@ -295,12 +299,23 @@ endif
 ELF := $(BUILD_DIR)/ns.elf
 BIN := $(BUILD_DIR)/ns.bin
 
-.PHONY: all clean
+.PHONY: all clean FORCE
+
+FORCE:
 
 all: $(ELF) $(BIN)
 
 $(BUILD_DIR) $(BUILD_DIR)/conf:
 	mkdir -p $@
+
+ifneq ($(PSA_CFG_H),)
+# FORCE: the generator rewrites the header only when the surface changes.
+$(PSA_CFG_H): FORCE
+	mkdir -p $(dir $@)
+	python3 $(WOLFPSA_DIR)/tools/gen-crypto-config.py $@ "$(CC)" \
+	    $(WOLFPSA_DIR)/tools/psa_want_probe.c $(CONF_CFLAGS)
+$(CONF_OBJS) $(ELF): $(PSA_CFG_H)
+endif
 
 $(BUILD_DIR)/conf/%.o: %.c | $(BUILD_DIR)/conf
 	$(CC) $(CONF_CFLAGS) -c -o $@ $<

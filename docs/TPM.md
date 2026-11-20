@@ -40,6 +40,9 @@ make -C tests/firmware/interface-guest TARGET=mimxrt700 WT_INTERFACE=tpm
 
 WT_ENGINE=native tests/target/run_suite.sh mimxrt700 tpm tpmneg
 WT_ENGINE=hsm WT_PROFILE=extended tests/target/run_suite.sh stm32h563 tpm tpmneg
+
+make ARCH=aarch64 TARGET=qemuvirt CONFIG_TPM=y WT_EL3_NS_SMOKE=1
+WT_ENGINE=native tests/target/run_suite.sh qemu-a tpm tpmneg
 ```
 
 Every Cortex-M33 port registers the `tpm` build variant in its `port.json`;
@@ -78,6 +81,10 @@ done. The application never handles TPM frames itself, and it does not override
 any wolfTPM function. `tests/firmware/interface-guest/tpm_tests.c` is the
 reference client. wolfTPM's [application transport](https://github.com/wolfSSL/wolfTPM/blob/master/docs/system-interfaces.md#application-transport)
 documents the callback contract.
+
+On AArch64 (`qemuvirt`, `versal`) the provider runs in its own S-EL0
+partition with a private data band, rendered from the same `manifest/tpm.json`
+overlay, and the same application runs in the Normal-world payload over FF-A.
 
 ## Service boundary
 
@@ -136,3 +143,5 @@ port builds, and each profile the port registers, from the port registry's
 layout has no update partition for the extended profile's `WT_FWU=1`. The
 cross-compile workflow builds the `CONFIG_TPM=y` Secure image on every port
 and engine, and the host manifest suite validates its rendered manifest.
+The AArch64 workflow runs `tpm` and `tpmneg` on every QEMU cell and engine
+and cross-builds the TPM image and application in every job.

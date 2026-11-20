@@ -24,9 +24,9 @@ Both ports keep the public manifest, service, IPC, and PSA API contracts;
 AArch64 manifests add an optional FF-A section. Additional Cortex-M and
 Cortex-A ports are an intended extension point.
 
-traffic to an isolated firmware TPM. Both use FF-M IPC through the Armv8-M
-CMSE veneers; the AArch64 ports do not build them yet. Neither uses the PSA
-Crypto API or depends on the other interface.
+traffic to an isolated firmware TPM. Both use FF-M IPC through the port's
+normal client boundary: CMSE veneers on Armv8-M or FF-A through the EL3 SPMD
+on AArch64. Neither uses the PSA Crypto API or depends on the other interface.
 ## Architecture
 
 ```mermaid
@@ -129,7 +129,7 @@ the services that depend on it fail closed.
 | [Threat Model](Threat-Model.md) | Protected assets, attacker capabilities, controls, and residual risks |
 | [API Reference](API-Reference.md) | PSA client, service, storage, update, lifecycle, attestation, and gateway APIs |
 | [Services](Services.md) | Behavior and access policy for each Secure service |
-| [PKCS#11 Interface](PKCS11.md) | Zephyr and FreeRTOS clients with isolated native or HSM providers |
+| [PKCS#11 Interface](PKCS11.md) | Zephyr, FreeRTOS, and Cortex-A clients with isolated native or HSM providers |
 | [TF-M Compatibility](TF-M-Compatibility.md) | Supported interfaces, intentional differences, and migration guidance |
 | [FF-A Compatibility](FF-A-Compatibility.md) | The AArch64 FF-A interface register, intentional differences, and Arm FF-A ACS results |
 | [Macros](Macros.md) | Supported build and manifest configuration |

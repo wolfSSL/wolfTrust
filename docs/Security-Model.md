@@ -319,7 +319,7 @@ ITS supports the core set/get/get-info/remove interface and the write-once
 flag. Protected Storage always adds sealing even when a caller supplies
 `NO_CONFIDENTIALITY` or `NO_REPLAY_PROTECTION` hints.
 `psa_ps_get_info()` reports the protection applied to the object.
-Sealing uses AES-256-GCM with:
+Sealing uses AES-256-GCM, or AES-256-CCM when `WT_AEAD` is `ccm`, with:
 
 - a device-local non-exportable key stored in the shared Secure NVM store;
 - the object label as authenticated data;

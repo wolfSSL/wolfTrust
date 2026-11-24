@@ -1,3 +1,5 @@
+.DEFAULT_GOAL := all
+
 # Makefile
 #
 # Copyright (C) 2026 wolfSSL Inc.
@@ -68,7 +70,8 @@ endif
 # Send a direct request to the Secure echo partition (ffa-guest-direct proof).
 WT_NS_GUEST_ECHO ?= 0
 CFLAGS := -mcpu=generic -mgeneral-regs-only -mstrict-align -ffreestanding \
-    -fno-builtin -fno-pic -fno-stack-protector -nostdlib -O2 -g \
+    -fno-builtin -fno-pic -fno-stack-protector -ffunction-sections \
+    -fdata-sections -nostdlib -O2 -g \
     -Wall -Wextra -Werror -I$(ROOT)/include -DWT_NS_UART=$(UART)u \
     -DWT_NS_GICR=$(GICR)u
 ifeq ($(WT_NS_GUEST_ECHO),1)
@@ -119,7 +122,7 @@ WT_NS_GUEST_MEMNEG ?= 0
 # it (the storage proof: the first SP-to-SP message driven from the Normal
 # world).
 WT_NS_GUEST_STORAGE ?= 0
-LDFLAGS := -nostartfiles -Wl,--build-id=none -T ns.ld \
+LDFLAGS := -nostartfiles -Wl,--build-id=none -Wl,--gc-sections -T ns.ld \
     -Wl,--defsym=WT_NS_BASE=$(WT_NS_BASE) \
     -Wl,--defsym=WT_NS_IMG_SIZE=$(WT_NS_IMG_SIZE) \
     -Wl,--defsym=WT_NS_RAM_SIZE=$(WT_NS_RAM_SIZE) \
@@ -183,7 +186,10 @@ include $(ROOT)/mk/crypto-profile.mk
 IF_SP_MATH := sp_c64.c
 IF_SP_MATH_CFLAGS := -DSP_WORD_SIZE=64 -DHAVE___UINT128_T=1 -DWOLFSSL_USE_ALIGN \
     '-DXSLEEP_MS(ms)=((void)(ms))'
-IF_WH_CFG_DIR := $(BUILD_DIR)/wh_include
+# A reset probe needs a guest the SPM relaunches; the Normal world never is.
+ifneq ($(filter 1,$(WT_TPM_RESET_PROBE) $(WT_PKCS11_RESET_PROBE)),)
+$(error WT_TPM_RESET_PROBE and WT_PKCS11_RESET_PROBE need a restartable Armv8-M guest)
+endif
 include $(ROOT)/tests/firmware/interface-guest/interface.mk
 CFLAGS += $(IF_CFLAGS)
 LDFLAGS += $(IF_KEEP)
@@ -349,7 +355,7 @@ $(addprefix $(BUILD_DIR)/conf/,UsefulBuf.o qcbor_encode.o qcbor_decode.o ieee754
 endif
 
 ifneq ($(WT_NS_GUEST_INTERFACE),)
-$(ELF): $(WT_INTERFACE_PROFILE_HEADER) $(IF_WH_CFG_DIR)/wolfhsm_cfg.h
+$(ELF): $(WT_INTERFACE_PROFILE_HEADER)
 endif
 
 $(ELF): $(SRCS) $(CONF_OBJS) ns.ld | $(BUILD_DIR)

@@ -52,7 +52,7 @@ as the one AEAD) is the closest to TF-M's Medium set: its crypto stack is
 `default`'s is 43,567. The rest of the gap is the storage and SPM code
 outside the crypto stack. The
 `WT_SECURE_PSA=0` opt-out, which runs wolfPSA in the Non-secure guest instead,
-stays below TF-M, and CI holds it to TF-M's flash and RAM.
+stays below the TF-M image in both flash and RAM.
 
 ### Non-crypto split
 

@@ -75,6 +75,7 @@ wh_sec_wh_lock.o                       vault
 wh_sec_wh_nvm.o                        vault
 wh_sec_wh_nvm_flash.o                  vault
 wt_sec_hsm_flash_ctx.o                 vault
+wt_sec_nvm_native.o                    vault
 wt_sec_nvm_store.o                     vault
 wt_sec_vault_service.o                 vault
 wt_sec_wt_hsm_aead.o                   shared

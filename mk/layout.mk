@@ -26,9 +26,10 @@ WT_LAYOUT_OPTIONAL_INPUTS := WT_L3_SPM_RAM_SIZE WT_SP_HSM_DATA_SIZE \
     WT_SP_VAULT_DATA_SIZE WT_SP_ATTEST_DATA_SIZE WT_SP_PS_STACK_SIZE \
     WT_SP_ITS_STACK_SIZE WT_SP_VAULT_STACK_SIZE WT_SP_CRYPTO_STACK_SIZE \
     WT_SP_ATTEST_STACK_SIZE WT_SP_FWU_STACK_SIZE_RESERVED
-# The Cortex-M assembly P-256 verify peaks at 7,240 bytes on the native crypto
-# stack. Parsed before mk/arch-armv8m.mk, so only a set WT_WOLFCRYPT_SP_ASM counts.
-ifeq ($(filter 1,$(WT_WOLFCRYPT_SP_ASM))/$(filter hsm,$(WT_ENGINE))$(filter 1,$(WT_ENGINE_HSM)),1/)
+# The Cortex-M assembly P-256 verify peaks at 7,552 (native) and 7,680 bytes
+# (wolfHSM) on the crypto stack. Parsed before mk/arch-armv8m.mk, so only a set
+# WT_WOLFCRYPT_SP_ASM counts.
+ifeq ($(filter 1,$(WT_WOLFCRYPT_SP_ASM)),1)
 WT_SP_CRYPTO_STACK_SIZE ?= 0x00002400u
 endif
 

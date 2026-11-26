@@ -49,7 +49,7 @@ UNIT_SUITES := domain manifest manifest_ports lifecycle monitor guest_verify rol
     fwu_service runtime_verify psa_ffm_client psa_storage_client vnet_relay \
     psa_headers nvm_boot conf_nvm_sync fwu_restore spm_start layout_config boot_seed \
     manifest_render port_flash h5_rng fabric_sau ns_entry_scrub footprint_classify spm_core \
-    nvm_native key_face
+    nvm_native key_face vault_txn
 # Suites that also run over the native NVM store (NVM_STORE=native).
 NVM_NATIVE_SUITES := vault_service nvm_boot ps_service storage_service \
     negatives psa_storage_client native_wire key_face

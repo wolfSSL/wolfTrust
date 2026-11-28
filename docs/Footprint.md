@@ -78,7 +78,7 @@ option is off in the default.
 | `WT_MANIFEST_RUNTIME_CHECK=1` | The boot-time manifest and port-binding validator, with the descriptive manifest it reads | +5,324 / +16 | Adds the validator run at boot |
 | `WT_SHA256_FAST=1` | The unrolled SHA-256 transform | +384 / 0 | Faster guest verification at boot, attestation and the PSA hash service |
 | `WT_WOLFCRYPT_SP_ASM=1 WT_WOLFCRYPT_ARMASM=1` | wolfCrypt's Cortex-M assembly for ECC, AES and SHA-256, and the 9 KiB crypto stack its P-256 verify needs | +8,544 / +4,096 | Faster ECC, AES and SHA-256; the AES uses lookup tables and is not constant time |
-| `WT_ENGINE=hsm` | The wolfHSM server as the crypto engine, with its 6 KiB crypto stack and 24 KiB data band | +28,384 / +34,620 | Adds the wolfHSM request layer to each crypto call |
+| `WT_ENGINE=hsm` | The wolfHSM server as the crypto engine, with its 6 KiB crypto stack and 24 KiB data band, and the wolfHSM store with its 5 KiB vault stack and 4 KiB vault band | +28,384 / +34,620 | Adds the wolfHSM request layer to each crypto call |
 | `WT_FFM_FORENSICS=1` | The SPM forensic words a debugger reads after a fault | +480 / +104 | None |
 | `extended` profile add-ons | The first four together | +11,480 / +8,944 | As above |
 
@@ -110,7 +110,7 @@ on `extended`.
 | Crypto | 6,144 | 4,728 | 4,820 | 4,820 |
 | Protected Storage | 3,072 | 1,880 | 1,880 | 1,880 |
 | Internal Trusted Storage | 3,072 | 1,880 | 1,880 | 1,880 |
-| Vault | 5,120 | 3,644 | 3,640 | 3,628 |
+| Vault | 4,096 native store, 5,120 wolfHSM store | 2,784 | 3,640 | 3,628 |
 | Attestation | 5,120 | 3,680 | 3,696 | 3,776 |
 | Firmware Update | 4,096 | not built | not built | 1,872 |
 

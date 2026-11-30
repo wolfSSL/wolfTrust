@@ -1578,10 +1578,12 @@ static int periph_dma_secure_copy(uint32_t src, int zero_fill_ok)
 static int periph_dma_guest_owned(void)
 {
 	static const uint32_t bases[2] = { PERIPH_GPDMA1_NS, PERIPH_GPDMA2_NS };
+	uint32_t mpu_ctrl;
 	uint32_t b;
 	uint32_t off;
 	int owned = 0;
 
+	mpu_ctrl = periph_mpu_off();
 	for (b = 0u; b < 2u; b++) {
 		for (off = 0u; off <= 0x08u; off += 4u) {
 			if ((*(volatile uint32_t *)(bases[b] + off) &
@@ -1590,6 +1592,7 @@ static int periph_dma_guest_owned(void)
 			}
 		}
 	}
+	periph_mpu_restore(mpu_ctrl);
 	return owned;
 }
 

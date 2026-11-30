@@ -40,19 +40,19 @@ H5_COMMITTED = ("WT_GUEST0_FLASH_BASE=0x080A0000", "WT_GUEST1_FLASH_BASE=0x080E0
 # pinned so a layout or template change is a reviewed change.
 COMMITTED = {
     ("mimxrt700", "base", ()):
-        "2a8f67cd013b5f534c3c48e0195cc2c5854525ee47a36954c0b675b12a01847a",
+        "e63895e06a379aad3bcc0c4b29953f77526675089cc9729f3980f8de27c8c644",
     ("mimxrt700", "conformance", ()):
-        "748bf73294540693073ccb9aa5a83bb55085b92e30003380ef01d336efbfbe5a",
+        "4cfda447a1f99b01d81c35c98ccd3981f22e346ac42aebfcd5d6d129a660b9dc",
     ("mcxn947", "base", ()):
-        "28c46fc03171158475db9153502bdb22e583bc14fcb60299bc3c3345bc2bb445",
+        "221d9fc37deeaf28f3bf04623e064adb3dda39bfc1c31e1a4573ffb0e6174fd6",
     ("mcxn947", "conformance", ()):
-        "cf0602f422b3d53eb62c18ed9580f091af0003e9159e6c7325e161018d56bee8",
+        "462e1613c838077827e9a9bc4923e9fe61ca1dc226fa00cf126b1229c99ee1ac",
     ("stm32h563", "base", H5_COMMITTED):
-        "77f09d6487ea655ece1f7dba193c292ac3ed436a9c02721bf84629a5a0b6f6f8",
+        "40b10e0c917069a5b703545d01047a5a7caf6aa508c89d74dba646d8a4ff9e11",
     ("stm32h563", "conformance", H5_COMMITTED):
-        "c9115da7e2dc8cb9bb2edb6c53f5d7ea46c16abd2db8c62fb1a4c53110cb294b",
+        "b0ce6923988b108cc713414953189e700622de0b85cc0fd5a5d8976d12d467c9",
     ("stm32h563", "vnet", H5_COMMITTED):
-        "e49f32094532d8007ea671fa8ade84300ef0e17239ace7f71c06155f39c97a37",
+        "c167af67004d5c7e04c57a557f6a275e1ef06db5685569177bccf4858b6cf710",
 }
 WINDOW_MACROS = (
     "WT_SECURE_FLASH_BASE", "WT_RAM_S_BASE", "WT_SP_CODE_BASE",
@@ -182,7 +182,7 @@ def mode(target, variant):
     """A variant a port limits to the default profile builds without FWU."""
     result = run([sys.executable, str(ROOT / "tests/target/lib/scenario_matrix.py"),
                   "--port", target, "--get", "build.variant_profiles." + variant])
-    if result.returncode == 0 and "full" not in result.stdout.split():
+    if result.returncode == 0 and "extended" not in result.stdout.split():
         return tuple(f for f in MODE[variant] if f != "WT_FWU=1"), True
     return MODE[variant], False
 

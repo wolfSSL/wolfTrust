@@ -23,7 +23,7 @@ independent TF-M Level 3 code and data isolation.
 | Secure key service | Native request format dispatches wolfCrypt directly; explicitly vault-backed keys are NVM objects | wolfHSM request format dispatches the wolfHSM server and its keystore |
 | Guest volatile PSA keys | Held in the Secure image, or in the guest's Non-secure memory with `WT_SECURE_PSA=0` | Keys for supported offloaded operations are held by the Secure wolfHSM server |
 | Persistent Secure keys | Native vault objects marked `SENSITIVE` and `NONEXPORTABLE` | wolfHSM server-keystore objects with wolfHSM key policy |
-| Attestation IAK | Vault-backed P-256 key used directly by wolfCrypt | Committed wolfHSM server-keystore key |
+| Attestation IAK | Vault-backed P-256 key used directly by wolfCrypt; with `WT_ATTEST_KEY=hmac`, the port's HMAC key held by the attestation partition | Committed wolfHSM server-keystore key |
 | External HSM path | Not provided by this engine | Available through the wolfHSM server model when a deployment configures a backend; the reference build uses software wolfCrypt |
 | Secure-image footprint | Lower | Adds the wolfHSM protocol, server, per-guest contexts, and per-guest server stacks |
 
@@ -91,7 +91,7 @@ NVM reads reject non-exportable objects, and the native request format has no
 private-key export operation. Private-key computations run in the Secure
 key-vault domain and temporary plaintext key buffers are zeroized after use.
 The attestation IAK is a separate fixed vault object used only by the
-attestation path.
+attestation path; a `WT_ATTEST_KEY=hmac` image stores no IAK in the vault.
 
 The native engine builds wolfCrypt with `NO_ASN` and does not compile
 `asn.c`. Its key operations use only raw forms (P-256 scalars, X9.63 public
@@ -121,8 +121,13 @@ The defined operations are key generate, import, public export, sign, verify,
 encrypt, decrypt, and destroy, plus random generation and SHA-256 hashing.
 Random responses are limited to 256 bytes per request. P-256 signatures use a
 fixed 64-byte `r || s` form and public keys use the 65-byte uncompressed X9.63
-form. AES-256 encrypt and decrypt use AES-GCM and return or consume
-`nonce || ciphertext || tag`.
+form. `WT_VAULT_ECC=0`, which the `tiny` profile sets, builds no P-256 key
+operations: generating or importing a P-256 key, public export, sign and
+verify return `PSA_ERROR_NOT_SUPPORTED`. AES-256 encrypt and decrypt use AES-GCM, or AES-CCM when `WT_AEAD` is
+`ccm` (the default of the `tiny` and `small` Secure PSA profiles), and return or consume
+`nonce || ciphertext || tag`. With `WT_SECURE_PSA=1`, both run on wolfPSA's
+streaming code (`wolfpsa/psa_gcm.h`, `wolfpsa/psa_ccm.h`), so wolfCrypt's
+one-shot GCM and CCM are not linked as well.
 
 The structures are copied directly between the reference Cortex-M client and
 Secure image. This is a target-local ABI, not a versioned network protocol.
@@ -188,27 +193,35 @@ Transport and memory:
   message, the additional data or the derivation into the pool.
 
 `WT_SECURE_PSA_PROFILE` picks the algorithm set compiled into the Secure
-image. The wolfCrypt side lives in
+image; it follows the [build profile](Macros.md#build-profiles) `WT_PROFILE`
+unless set. The wolfCrypt side lives in
 `src/services/wolfhsm/runner/secure_psa_profile.h`, which the host suite
 includes too:
 
 | Profile | Algorithms | STM32H563 Secure flash / RAM |
 | --- | --- | ---: |
-| `compat` (default) | The reference guest's set: P-256 ECDSA (deterministic) and ECDH, AES-GCM, CCM, CTR, CBC and ECB, SHA-256, HMAC, HKDF, PBKDF2, TLS 1.2 PRF | 110,005 / 48,880 |
-| `standard` | `compat` without PBKDF2, TLS 1.2 PRF, CBC, ECB and deterministic ECDSA (ECDSA uses a random nonce) | 103,223 / 48,880 |
-| `lean` | `standard` without CCM and AES decryption | 101,559 / 48,880 |
-| `symmetric` | `lean` without ECC in the PSA surface; ECC key imports and generation return `PSA_ERROR_NOT_SUPPORTED` | 96,823 / 48,880 |
+| `tiny` | `small` without ECC in the PSA surface; ECC key imports and generation return `PSA_ERROR_NOT_SUPPORTED` | 87,551 / 47,344 |
+| `small` | `default` with one AEAD, CCM (`WT_AEAD=gcm` swaps it for GCM), and no AES decryption | 91,207 / 47,344 |
+| `default` (default) | P-256 ECDSA (random nonce) and ECDH, AES-GCM, CCM and CTR, SHA-256, HMAC, HKDF | 94,343 / 47,344 |
+| `extended` | The reference guest's set: `default` plus deterministic ECDSA, CBC and ECB, PBKDF2, SP 800-108 counter KDF, TLS 1.2 PRF, CCM* without a tag | 106,069 / 48,368 |
 
-RAM is the Secure RAM the image reserves. It is the same for every profile:
-the crypto partition's stack grows from 5 to 6 KiB for wolfPSA's ECDSA, and its
-data band from 1.5 KiB to `WT_PSA_POOL_BYTES` plus 2 KiB. The opt-out,
-`WT_SECURE_PSA=0`, is 70,940 / 45,296 bytes. The PSA
+Every profile but `extended` signs, verifies and agrees keys on wolfPSA's direct
+P-256 path over wolfCrypt's SP code, so `ecc.c` and the multi-precision math
+leave the image; `extended` keeps them for deterministic ECDSA. With
+`WT_AEAD=gcm`, `small` is 92,647 bytes and `tiny` 88,991.
+
+The `tiny` row is the algorithm set alone, `WT_SECURE_PSA_PROFILE=tiny`: the
+attestation key and the vault's keys still use P-256 there.
+`make WT_PROFILE=tiny` also sets `WT_ATTEST_KEY=hmac` and `WT_VAULT_ECC=0`,
+and with no feature left that uses ECC the image links no curve or
+big-number code at all ([ECC options](Macros.md#ecc-options)).
+
+RAM is the Secure RAM the image reserves. The crypto partition's stack is 6 KiB
+in `extended` for `ecc.c`'s ECDSA and 5 KiB in the other profiles, as with
+`WT_SECURE_PSA=0`; its data band grows from 1.5 KiB to `WT_PSA_POOL_BYTES` plus
+1.5 KiB. The opt-out, `WT_SECURE_PSA=0`, is 70,780 / 45,296 bytes. The PSA
 guest drops from 65,384 to 34,600 bytes of flash; it keeps wolfCrypt only for
-the attestation token verifier. For comparison, TF-M v2.3.1 at isolation
-level 3 on the STM32L562 with its Medium crypto set is 79,680 bytes of flash
-and 45,728 bytes of RAM; of that flash, its Crypto partition and Mbed TLS
-are 40,478 bytes, against 55,021 for wolfCrypt, wolfPSA, the service and the
-key glue in `standard`.
+the attestation token verifier.
 
 wolfPSA refuses AES or GHASH whose timing depends on the key or the data, so
 the Secure image runs AES on wolfCrypt's touch-lines C core and GHASH on its
@@ -252,7 +265,9 @@ are dropped in native. The store's on-flash format is identical in both
 engines, so persistent storage objects survive a switch between engines.
 
 The Initial Attestation Key is the exception. The hsm engine keeps the IAK in
-the wolfHSM server keystore; the native engine keeps it as a vault key object.
+the wolfHSM server keystore; the native engine keeps it as a vault key object,
+or with `WT_ATTEST_KEY=hmac` takes the device's HMAC key from the port at each
+boot and stores none.
 Neither engine migrates the other's, so switching engines on an
 already-provisioned device does not carry the attestation identity: a
 provisioning lifecycle mints a fresh IAK, and a SECURED device with no IAK for
@@ -366,21 +381,23 @@ arm-none-eabi-size build_size_native/wolftrust.elf \
 Flash is `text + data`. Secure RAM is everything the image reserves: `data +
 bss` plus the SPM main stack and every partition stack and band
 ([Footprint](Footprint.md#how-sizes-are-measured)). The images use the
-STM32H563 reference manifest at isolation level 3. The default profile has
+STM32H563 reference manifest at isolation level 3. The `default` profile has
 one guest, ITS, Protected Storage, vault services and COSE attestation. The
-`full` profile adds `WT_MAX_GUESTS=2 WT_MANIFEST_RUNTIME_CHECK=1 WT_FWU=1 WT_SHA256_FAST=1`.
+`extended` profile adds `WT_MAX_GUESTS=2 WT_MANIFEST_RUNTIME_CHECK=1 WT_FWU=1 WT_SHA256_FAST=1`
+and the `extended` PSA algorithm set.
 wolfBoot and Non-secure guest images are not included.
 
 | Engine and profile | `text` | `data` | `bss` | Flash | Secure RAM |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Native, default (`WT_SECURE_PSA=1`, `compat`) | 109,609 bytes | 396 bytes | 20,768 bytes | 110,005 bytes | 48,880 bytes |
-| Native, `WT_SECURE_PSA=1` `standard` | 102,831 bytes | 392 bytes | 20,768 bytes | 103,223 bytes | 48,880 bytes |
-| Native, `WT_SECURE_PSA=0` | 70,556 bytes | 384 bytes | 18,376 bytes | 70,940 bytes | 45,296 bytes |
-| wolfHSM, default | 98,776 bytes | 392 bytes | 40,716 bytes | 99,168 bytes | 83,968 bytes |
-| wolfHSM over native `WT_SECURE_PSA=0` | 28,220 bytes | 8 bytes | 22,340 bytes | 28,228 bytes | 38,672 bytes |
-| Native, `full` | 118,680 bytes | 732 bytes | 31,872 bytes | 119,412 bytes | 64,420 bytes |
-| Native, `full`, `WT_SECURE_PSA=0` | 79,596 bytes | 720 bytes | 27,432 bytes | 80,316 bytes | 58,788 bytes |
-| wolfHSM, `full` | 108,292 bytes | 728 bytes | 66,576 bytes | 109,020 bytes | 107,956 bytes |
+| Native, `default` | 93,951 bytes | 392 bytes | 20,768 bytes | 94,343 bytes | 47,344 bytes |
+| Native, `small` | 90,815 bytes | 392 bytes | 20,768 bytes | 91,207 bytes | 47,344 bytes |
+| Native, `default`, `WT_SECURE_PSA_PROFILE=extended` | 105,673 bytes | 396 bytes | 20,768 bytes | 106,069 bytes | 48,368 bytes |
+| Native, `WT_SECURE_PSA=0` | 70,396 bytes | 384 bytes | 18,376 bytes | 70,780 bytes | 45,296 bytes |
+| wolfHSM, default | 98,776 bytes | 392 bytes | 40,684 bytes | 99,168 bytes | 83,968 bytes |
+| wolfHSM over native `WT_SECURE_PSA=0` | 28,380 bytes | 8 bytes | 22,308 bytes | 28,388 bytes | 38,672 bytes |
+| Native, `extended` | 115,096 bytes | 732 bytes | 31,872 bytes | 115,828 bytes | 63,908 bytes |
+| Native, `extended`, `WT_SECURE_PSA=0` | 79,468 bytes | 720 bytes | 27,432 bytes | 80,188 bytes | 58,788 bytes |
+| wolfHSM, `extended` | 108,260 bytes | 728 bytes | 66,544 bytes | 108,988 bytes | 107,956 bytes |
 
 ### Stack contribution
 
@@ -390,7 +407,7 @@ image has one guest and one 10,496-byte slot (10,240-byte stack plus a
 is the crypto partition's larger stack (10 KiB instead of 5 KiB, since the
 wolfHSM server peaks at 7,608 bytes on it) and its larger data band (24 KiB
 instead of 1.5 KiB), which holds the server, protocol and per-guest state. With
-`WT_MAX_GUESTS=2` (the `full` profile):
+`WT_MAX_GUESTS=2` (the `extended` profile):
 
 ```text
 2 * (10,240-byte stack + 256-byte underflow guard) = 20,992 bytes

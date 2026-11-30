@@ -67,7 +67,7 @@
         ["tpm tpmneg tpmreset", "RT700 TPM 2.0 interface, isolation and client reset, one guest (L3)"],
         ["pkcs11 pkcs11neg pkcs11reset", "RT700 PKCS#11 interface, isolation and client reset, one guest (L3)"]
       ],
-      "l3_exempt": {"hsmfaultneg": "the tasklet fault scenario ends on the second guest's breakpoint, so it runs on the full profile only"}
+      "l3_exempt": {"hsmfaultneg": "the tasklet fault scenario ends on the second guest's breakpoint, so it runs on the extended profile only"}
     },
     "guests": {"hwpsa": ["psa", "psa"], "lifecycle": ["baremetal", "baremetal"], "psa": ["psa", "psa"], "conformance": ["psa", "baremetal"], "vnet": ["vnet", "vnet"], "tpm": ["interface", "baremetal"], "pkcs11": ["interface", "baremetal"]},
     "guest_end": {},
@@ -79,7 +79,7 @@
     "faults_by_design": {"periphneg": "the bare-metal probe's NS read of the TRNG faults on every launch and the monitor contains it", "crossdomain": "the storage SP's probe faults on its first wake while both guests finish; the trace boot names the fault", "keystoreneg": "the storage SP's probe faults on its first wake while both guests finish; the trace boot names the fault", "periphspneg": "the storage SP's probe faults on its first wake while the PSA guest finishes"},
     "exempt": {
       "hsmrestartneg": "the probe lives in the Zephyr guest; this port's PSA role runs the bare-metal PSA guest",
-      "nativewirelean": "the Secure PSA crypto stack sizes are one shared layout over portable C on every port; the STM32H563 runs it"
+      "nativewiresmall": "the Secure PSA crypto stack sizes are one shared layout over portable C on every port; the STM32H563 runs it"
     }
   },
   "hardware": {

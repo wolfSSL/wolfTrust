@@ -947,7 +947,7 @@ static void guest_attest_neg(void)
 
     status = psa_initial_attest_get_token(challenge,
         PSA_INITIAL_ATTEST_CHALLENGE_SIZE_32, token, 0u, &tokenSize);
-    if (status != PSA_ERROR_INVALID_ARGUMENT) {
+    if (status != PSA_ERROR_BUFFER_TOO_SMALL) {
         put_str("[NS] attestneg zero token buffer ACCEPTED st=0x");
         put_hex((uint32_t)status);
         put_str("\r\n");

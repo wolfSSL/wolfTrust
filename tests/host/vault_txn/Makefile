@@ -41,7 +41,8 @@ CFLAGS += $(EXTRA_CFLAGS)
 _WT_SRCS := \
     $(ROOT)/src/services/nvm_native.c \
     $(ROOT)/src/services/wolfhsm/wt_hsm_vault.c \
-    $(ROOT)/src/services/wolfhsm/wt_hsm_seal.c
+    $(ROOT)/src/services/wolfhsm/wt_hsm_seal.c \
+    $(ROOT)/src/services/wolfhsm/wt_hsm_aead.c
 
 _WH_SRCS := \
     $(WOLFHSM)/src/wh_flash_ramsim.c

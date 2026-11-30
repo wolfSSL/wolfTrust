@@ -385,6 +385,28 @@ endif
 ifeq ($(WT_BOOTUPDATE_PROBE),1)
 SECURE_CFLAGS += -DWT_BOOTUPDATE_PROBE=1
 endif
+ifeq ($(WT_TABLES_NEGATIVE),1)
+SECURE_CFLAGS += -DWT_TABLES_NEGATIVE=1
+endif
+WT_EL3_TEST_DRIVER ?= 0
+ifeq ($(WT_EL3_TEST_DRIVER),1)
+SECURE_CFLAGS += -DWT_EL3_TEST_DRIVER=1
+endif
+WT_EL3_NS_SMOKE ?= 0
+ifeq ($(WT_EL3_NS_SMOKE),1)
+SECURE_CFLAGS += -DWT_EL3_NS_SMOKE=1
+endif
+# Build the FF-A echo partition for a Normal-world guest to exchange a direct
+# message with (the ffa-guest-direct proof), without the EL3 test driver.
+WT_NS_GUEST_ECHO ?= 0
+ifeq ($(WT_NS_GUEST_ECHO),1)
+SECURE_CFLAGS += -DWT_NS_GUEST_ECHO=1
+endif
+# Arm a Secure tick that preempts the Normal world (the ffa-preempt proof).
+WT_NS_PREEMPT ?= 0
+ifeq ($(WT_NS_PREEMPT),1)
+SECURE_CFLAGS += -DWT_NS_PREEMPT=1
+endif
 # A probe that faults a partition on its first entry keeps that entry lazy
 # (src/ffm_boot.c), so the fault lands on a client's in-flight request. Only
 # the values that emit a probe macro above count.
@@ -413,28 +435,6 @@ endif
 # An HMAC attestation key is held in the attestation partition, never the crypto service.
 ifeq ($(WT_ATTEST_KEY),hmac)
 MANIFEST_EXCLUDE += --drop-dependency PARTITION_ATTEST=SERVICE_HSM
-endif
-ifeq ($(WT_TABLES_NEGATIVE),1)
-SECURE_CFLAGS += -DWT_TABLES_NEGATIVE=1
-endif
-WT_EL3_TEST_DRIVER ?= 0
-ifeq ($(WT_EL3_TEST_DRIVER),1)
-SECURE_CFLAGS += -DWT_EL3_TEST_DRIVER=1
-endif
-WT_EL3_NS_SMOKE ?= 0
-ifeq ($(WT_EL3_NS_SMOKE),1)
-SECURE_CFLAGS += -DWT_EL3_NS_SMOKE=1
-endif
-# Build the FF-A echo partition for a Normal-world guest to exchange a direct
-# message with (the ffa-guest-direct proof), without the EL3 test driver.
-WT_NS_GUEST_ECHO ?= 0
-ifeq ($(WT_NS_GUEST_ECHO),1)
-SECURE_CFLAGS += -DWT_NS_GUEST_ECHO=1
-endif
-# Arm a Secure tick that preempts the Normal world (the ffa-preempt proof).
-WT_NS_PREEMPT ?= 0
-ifeq ($(WT_NS_PREEMPT),1)
-SECURE_CFLAGS += -DWT_NS_PREEMPT=1
 endif
 # Hardware guest-flash write protection: refuse to launch a guest whose image
 # sectors are not WRP-protected, so a peer Non-secure guest cannot reprogram a
@@ -1929,10 +1929,9 @@ ifeq ($(words $(WT_PLATFORM_CAPABILITIES) $(WT_PLATFORM_MAX_DOMAINS) $(WT_PLATFO
 else
 $(error the WT_PLATFORM_* capabilities are unset (mk/arch-$(ARCH).mk))
 endif
-MANIFEST_ARCH_OPTS ?= --address-bits 32
 MANIFEST_GEN_ARGS := --supported-features 0x1 \
     --supported-framework-version $(WT_PSA_FRAMEWORK_VERSION_VALUE) \
-    $(MANIFEST_ARCH_OPTS) \
+    --address-bits 32 \
     --platform-capabilities $(WT_PLATFORM_CAPABILITIES) \
     --platform-max-domains $(WT_PLATFORM_MAX_DOMAINS) \
     --platform-max-memory-resources $(WT_PLATFORM_MAX_MEMORY_RESOURCES) \
@@ -1942,6 +1941,7 @@ MANIFEST_GEN_ARGS := --supported-features 0x1 \
     --ffm-max-partitions $(WT_FFM_MAX_PARTITIONS_VALUE) \
     --ffm-max-services $(WT_FFM_MAX_SERVICES_VALUE) --ffm-ipc-only \
     --ffm-routed-irq $(WT_PLATFORM_SP_IRQ)
+endif
 
 # The stamp records the selected variant; a mismatch regenerates even when
 # mtimes tie within one second, so a stale variant can never be linked.
@@ -2180,6 +2180,8 @@ $(BUILD_DIR)/wt_sec_%.o: $(ROOT)/src/arch/$(ARCH)/%.c $(MANIFEST_GEN_H) \
 $(BUILD_DIR)/wt_sec_%.o: $(ROOT)/src/arch/common/%.c $(MANIFEST_GEN_H) \
 		$(WOLFHSM_CFG_H) $(BUILD_MODE_STAMP) | $(BUILD_DIR)
 	$(CC) $(SECURE_CFLAGS) -c -o $@ $<
+
+$(BUILD_DIR)/wt_sec_spm_gate_core.o: $(MANIFEST_GEN_H)
 
 $(BUILD_DIR)/wt_sec_%.o: $(ROOT)/src/sched/%.c $(MANIFEST_GEN_H) \
 		$(WOLFHSM_CFG_H) $(BUILD_MODE_STAMP) | $(BUILD_DIR)

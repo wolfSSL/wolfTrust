@@ -1,15 +1,12 @@
 # Building
 
-includes `mk/target-stm32h563.mk`, `mk/layout.mk`, `mk/arch-armv8m.mk`, and
-`mk/common.mk` (target facts, the resolved layout configuration, architecture
-facts, and the shared build in that order) and cross-compiles a freestanding
-Cortex-M33 image.
 The default Secure build tuple is Armv8-M on STM32H563; `ARCH=aarch64` builds
 the Cortex-A monitor and SPMC instead (see
 [AArch64 monitor and SPMC images](#aarch64-monitor-and-spmc-images)). The root
-Makefile includes `mk/target-<soc>.mk`, `mk/arch-<arch>.mk`, and
-`mk/common.mk` (target facts, architecture facts, and the shared build in that
-order) and cross-compiles a freestanding image.
+Makefile includes `mk/target-<soc>.mk`, `mk/layout.mk`, `mk/arch-<arch>.mk`,
+and `mk/common.mk` (target facts, the resolved layout configuration,
+architecture facts, and the shared build in that order) and cross-compiles a
+freestanding image.
 
 ## Prerequisites
 
@@ -139,8 +136,9 @@ applies the `manifest/vnet.json` overlay and `WT_CONFORMANCE=1` the
 `manifest/conformance.json` overlay; a port registers the variants it
 supports in `port/<soc>/port.json` (`build.variants`), and
 `build.variant_profiles` limits a variant to the profiles its layout fits.
-The default input is `port/stm32h563/manifest.json`; AArch64 targets use
-`port/qemuvirt/manifest.json` and `port/versal/manifest.json`.
+The AArch64 targets are not rendered: `mk/target-qemuvirt.mk` and
+`mk/target-versal.mk` name `port/<soc>/manifest.json` (or its conformance
+variant) in `WT_PORT_MANIFEST`.
 
 ```sh
 make CONFIG_VNET=y WT_MAX_GUESTS=2
@@ -209,6 +207,13 @@ make BUILD_DIR=build-no-lto WT_LTO=0 size-report
 Record the LTO setting with published size results. [Footprint](Footprint.md)
 lists the measured sizes and the options that change them.
 
+The AArch64 build keeps `WT_LTO=0` and refuses `1`: its linker script places
+the isolation bands, and the EL3 symbol guard audits the monitor archive, by
+object name.
+
+Changing guest count, addresses, or sizes also requires matching manifest,
+guest linker, emulator-load, flash, and measurement-record settings. See
+[Macros](Macros.md) for the supported values and constraints.
 The default image runs one guest; `WT_MAX_GUESTS=2` adds the second guest the
 reference two-guest demos use (the target runners pass it through the `extended`
 profile). Changing
@@ -216,10 +221,6 @@ guest addresses or sizes also requires matching manifest, guest linker,
 emulator-load, flash, and measurement-record settings. See
 [Macros](Macros.md) for the supported values, the build profiles, and what
 each add-on costs.
-The AArch64 build keeps `WT_LTO=0` and refuses `1`: its linker script places
-the isolation bands, and the EL3 symbol guard audits the monitor archive, by
-object name.
-
 
 ## Reference guests
 

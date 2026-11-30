@@ -31,6 +31,7 @@ Partition over the selected `WT_ENGINE`, on the Cortex-M33 ports and as an
 S-EL0 partition on the AArch64 (Cortex-A) ports. See the
 [TPM 2.0 Interface](docs/TPM.md), the [PKCS#11 Interface](docs/PKCS11.md),
 and [Interface Profiles](docs/Interface-Profiles.md).
+
 ## Architecture
 
 ```mermaid
@@ -58,12 +59,16 @@ flowchart TB
             AT[Initial Attestation]
             FW[Optional Firmware Update]
             VN[Optional virtual networking]
+            P11[Optional PKCS#11 relay]
+            TPM[Optional TPM 2.0 service]
         end
         SPM --> CR
         SPM --> ST
         SPM --> AT
         SPM --> FW
         SPM --> VN
+        SPM --> P11
+        SPM --> TPM
     end
 
     subgraph LIBS[wolfSSL ecosystem components]
@@ -72,6 +77,8 @@ flowchart TB
         COSE[wolfCOSE]
         HAL[wolfHAL]
         IP[wolfIP<br/>optional bare-metal reference networking]
+        P11P[wolfPKCS11<br/>Secure partition]
+        FTPM[wolfTPM fwTPM<br/>Secure partition]
     end
 
     BOOT -->|authenticated measurement, lifecycle, and version handoff| SPM
@@ -83,6 +90,8 @@ flowchart TB
     GA -->|optional networking| IP
     GB -->|optional networking| IP
     IP -->|VNet service over FF-M| GW
+    GA -->|PKCS#11 C_* proxy over FF-M| GW
+    GB -->|wolfTPM commands over FF-M| GW
     GW -->|validated requests| SPM
     SPM -->|Secure execution operations| ARCH
     SPM -->|platform callbacks| TARGET
@@ -90,6 +99,12 @@ flowchart TB
     ST --> WC
     AT --> COSE
     AT --> WC
+    P11 --> P11P
+    P11P -->|native| WC
+    P11P -->|hsm| CR
+    TPM --> FTPM
+    FTPM -->|native| WC
+    FTPM -->|hsm| CR
     TARGET -->|STM32H563 register and RNG access| HAL
 ```
 
@@ -126,7 +141,7 @@ the services that depend on it fail closed.
 
 For the initial Secure build and host tests, install GNU Make, Python 3, Git, a
 native C compiler, and an `arm-none-eabi-` toolchain. Configure GitHub SSH
-access before cloning because three configured submodule URLs use SSH. Guest
+access before cloning because five configured submodule URLs use SSH. Guest
 setup, conformance tests, emulator runs, and fresh hardware builds require
 network access. See [Getting Started](docs/Getting-Started.md) for additional
 emulator and hardware prerequisites.
@@ -212,6 +227,8 @@ documentation source:
 - [Threat Model](docs/Threat-Model.md)
 - [API Reference](docs/API-Reference.md)
 - [Services](docs/Services.md)
+- [TPM 2.0 Interface](docs/TPM.md)
+- [PKCS#11 Interface](docs/PKCS11.md)
 - [TF-M Compatibility](docs/TF-M-Compatibility.md)
 - [FF-A Compatibility](docs/FF-A-Compatibility.md)
 - [Macros](docs/Macros.md)

@@ -1,8 +1,10 @@
 # Macros
 
 The Secure build is configured through GNU Make variables. The build turns
+selected values into C preprocessor defines. Defaults below come from
 `mk/target-stm32h563.mk`, `mk/layout.mk`, `mk/arch-armv8m.mk`, and
-`mk/common.mk`.
+`mk/common.mk` unless a row says otherwise; the AArch64 variables are under
+[AArch64 build options](#aarch64-build-options).
 
 ## Build profiles
 
@@ -164,11 +166,6 @@ build `extended` only, because their checks assert both guests.
   engine).
 - CI: every cross-compile and M33MU tier runs both engines on the ports that
   support them. See [Crypto Engines](Crypto-Engines.md).
-The build is configured through GNU Make variables. The build turns selected
-values into C preprocessor defines. Defaults below come from
-`mk/target-stm32h563.mk`, `mk/arch-armv8m.mk`, and `mk/common.mk` unless a row
-says otherwise; the AArch64 variables are under
-[AArch64 build options](#aarch64-build-options).
 
 ## ECC options
 
@@ -242,9 +239,8 @@ resolved flags and `WT_NO_ECC`.
 
 | Define | Description | Requirement |
 | --- | --- | --- |
-| `TARGET` | Target build selector; default `stm32h563`. | Must match an `mk/target-<soc>.mk` fragment; the root Makefile includes it, `mk/layout.mk`, the architecture fragment, and `mk/common.mk`. |
 | `ARCH` | Architecture build selector; default `armv8m`, or `aarch64`. | Must match an `mk/arch-<arch>.mk` fragment. |
-| `TARGET` | Target build selector; default `stm32h563`; `qemuvirt` or `versal` with `ARCH=aarch64`. | Must match an `mk/target-<soc>.mk` fragment; the root Makefile includes it, the architecture fragment, and `mk/common.mk`. |
+| `TARGET` | Target build selector; default `stm32h563`; `qemuvirt` or `versal` with `ARCH=aarch64`. | Must match an `mk/target-<soc>.mk` fragment; the root Makefile includes it, `mk/layout.mk`, the architecture fragment, and `mk/common.mk`. |
 | `TOOLPREFIX` | Cross-tool prefix; default `arm-none-eabi-`, or `aarch64-none-elf-` with `ARCH=aarch64`. | The prefixed GCC, objcopy, nm, and size tools must be available. |
 | `BUILD_DIR` | Secure build output directory; default `build`. | Must be writable. |
 | `WT_LTO` | Enable Secure-image link-time optimization; default `1` (`0` on AArch64). | Set to `0` for diagnostics or a non-LTO size comparison. The GNU Arm compiler must support `-flto=auto`. AArch64 builds refuse `1`: their linker script places isolation bands, and the EL3 symbol guard audits the monitor archive, by object name. |
@@ -332,9 +328,10 @@ stamp records it, so changing any input regenerates every output.
 `print-build-mode` the stamp; a layout define passed through
 `WT_EXTRA_CFLAGS` is refused.
 
-The target runners used for authenticated boot override standalone addresses
-for the wolfBoot partition layout. Keep bootloader, Secure image, manifest,
-guest linker files, measurement records, and flash commands consistent.
+The Secure-image build checks these guest windows against the selected
+manifest before generating it. Target runners may still override the defaults
+for their authenticated wolfBoot layout; keep the bootloader, guest linker
+files, measurement records, and flash commands consistent with those values.
 
 ## Virtual network options
 

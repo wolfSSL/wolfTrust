@@ -912,6 +912,88 @@ def emit_partition(lines, partition, index):
     return c_struct(fields)
 
 
+def validate_ffa(ffa, manifest):
+    domain_ids = {domain["id"] for domain in manifest["domains"]}
+    partition_domains = {partition["domain_id"]
+                         for partition in manifest["partitions"]}
+    seen = set()
+    for index, entry in enumerate(ffa["partitions"]):
+        path = "manifest.ffa.partitions[{}]".format(index)
+        if entry["domain_id"] not in domain_ids:
+            policy_error(path + " names an unknown domain")
+        if entry["domain_id"] not in partition_domains:
+            policy_error(path + " names a domain without a partition")
+        if entry["domain_id"] in seen:
+            policy_error(path + " repeats a domain")
+        seen.add(entry["domain_id"])
+        if not entry["uuids"] or len(entry["uuids"]) > FFA_MAX_UUIDS:
+            policy_error(path + " needs 1 to {} UUIDs".format(FFA_MAX_UUIDS))
+        for uuid in entry["uuids"]:
+            if not UUID_RE.match(uuid):
+                policy_error(path + " UUID is not canonical lowercase")
+        if entry["ffa_version"] not in FFA_VERSIONS:
+            policy_error(path + " ffa_version must be 1.2")
+        if entry["execution_contexts"] != 1:
+            policy_error(path + " supports one execution context only")
+        if entry["runtime_el"] not in FFA_RUNTIME_EL:
+            policy_error(path + " runtime_el must be S-EL0")
+        if entry["messaging"] not in FFA_MESSAGING:
+            policy_error(path + " messaging must be none")
+        if entry["ns_interrupt_action"] not in FFA_NS_INTERRUPT_ACTION:
+            policy_error(path + " ns_interrupt_action must be signaled")
+        if entry["boot_info_register"] not in FFA_BOOT_INFO_REGISTER:
+            policy_error(path + " boot_info_register must be none")
+    missing = sorted(partition_domains - seen)
+    if missing:
+        policy_error("manifest.ffa lacks an entry for partition domain {}"
+                     .format(missing[0]))
+
+
+def uuid_bytes(uuid):
+    return bytes.fromhex(uuid.replace("-", ""))
+
+
+def emit_ffa(lines, ffa):
+    entries = []
+    for index, entry in enumerate(ffa["partitions"]):
+        uuids = emit_array(lines,
+            "wt_ffa_uuid_t wt_generated_ffa_uuids_{}[{}]".format(
+                index, len(entry["uuids"])),
+            ["{ { " + ", ".join("0x{:02x}U".format(byte)
+                                 for byte in uuid_bytes(uuid)) + " } }"
+             for uuid in entry["uuids"]])
+        entries.append(c_struct((
+            ("uuids", uuids),
+            ("domain_id", c_uint(entry["domain_id"])),
+            ("uuid_count", c_uint(len(entry["uuids"]))),
+            ("execution_contexts", c_uint(entry["execution_contexts"])),
+            ("runtime_el", c_uint(FFA_RUNTIME_EL[entry["runtime_el"]])),
+            ("messaging", c_uint(FFA_MESSAGING[entry["messaging"]])),
+            ("ns_interrupt_action",
+             c_uint(FFA_NS_INTERRUPT_ACTION[entry["ns_interrupt_action"]])),
+            ("boot_info_register",
+             c_uint(FFA_BOOT_INFO_REGISTER[entry["boot_info_register"]])),
+            ("ffa_version", c_uint(FFA_VERSIONS[entry["ffa_version"]])),
+        )))
+    count = len(entries)
+    if count == 0:
+        # The SPMC always calls the accessor: hand it a real, empty table.
+        entries.append(c_struct(
+            (("uuids", "NULL"),) +
+            tuple((name, c_uint(0)) for name in (
+                "domain_id", "uuid_count", "execution_contexts", "runtime_el",
+                "messaging", "ns_interrupt_action", "boot_info_register",
+                "ffa_version"))))
+    table = emit_array(lines,
+        "wt_ffa_partition_manifest_t wt_generated_ffa_partitions[{}]".format(
+            len(entries)), entries)
+    lines.extend((
+        "const wt_ffa_partition_manifest_t* wt_generated_ffa_partitions_get("
+        "size_t* count)",
+        "{", "    *count = {}U;".format(count),
+        "    return {};".format(table), "}", ""))
+
+
 PSA_DOORBELL = 0x8
 FEATURES_1_1 = (1 << 1) | (1 << 2) | (1 << 3)
 
@@ -1097,88 +1179,6 @@ def platform_asserts(manifest, platform):
     return lines
 
 
-def validate_ffa(ffa, manifest):
-    domain_ids = {domain["id"] for domain in manifest["domains"]}
-    partition_domains = {partition["domain_id"]
-                         for partition in manifest["partitions"]}
-    seen = set()
-    for index, entry in enumerate(ffa["partitions"]):
-        path = "manifest.ffa.partitions[{}]".format(index)
-        if entry["domain_id"] not in domain_ids:
-            policy_error(path + " names an unknown domain")
-        if entry["domain_id"] not in partition_domains:
-            policy_error(path + " names a domain without a partition")
-        if entry["domain_id"] in seen:
-            policy_error(path + " repeats a domain")
-        seen.add(entry["domain_id"])
-        if not entry["uuids"] or len(entry["uuids"]) > FFA_MAX_UUIDS:
-            policy_error(path + " needs 1 to {} UUIDs".format(FFA_MAX_UUIDS))
-        for uuid in entry["uuids"]:
-            if not UUID_RE.match(uuid):
-                policy_error(path + " UUID is not canonical lowercase")
-        if entry["ffa_version"] not in FFA_VERSIONS:
-            policy_error(path + " ffa_version must be 1.2")
-        if entry["execution_contexts"] != 1:
-            policy_error(path + " supports one execution context only")
-        if entry["runtime_el"] not in FFA_RUNTIME_EL:
-            policy_error(path + " runtime_el must be S-EL0")
-        if entry["messaging"] not in FFA_MESSAGING:
-            policy_error(path + " messaging must be none")
-        if entry["ns_interrupt_action"] not in FFA_NS_INTERRUPT_ACTION:
-            policy_error(path + " ns_interrupt_action must be signaled")
-        if entry["boot_info_register"] not in FFA_BOOT_INFO_REGISTER:
-            policy_error(path + " boot_info_register must be none")
-    missing = sorted(partition_domains - seen)
-    if missing:
-        policy_error("manifest.ffa lacks an entry for partition domain {}"
-                     .format(missing[0]))
-
-
-def uuid_bytes(uuid):
-    return bytes.fromhex(uuid.replace("-", ""))
-
-
-def emit_ffa(lines, ffa):
-    entries = []
-    for index, entry in enumerate(ffa["partitions"]):
-        uuids = emit_array(lines,
-            "wt_ffa_uuid_t wt_generated_ffa_uuids_{}[{}]".format(
-                index, len(entry["uuids"])),
-            ["{ { " + ", ".join("0x{:02x}U".format(byte)
-                                 for byte in uuid_bytes(uuid)) + " } }"
-             for uuid in entry["uuids"]])
-        entries.append(c_struct((
-            ("uuids", uuids),
-            ("domain_id", c_uint(entry["domain_id"])),
-            ("uuid_count", c_uint(len(entry["uuids"]))),
-            ("execution_contexts", c_uint(entry["execution_contexts"])),
-            ("runtime_el", c_uint(FFA_RUNTIME_EL[entry["runtime_el"]])),
-            ("messaging", c_uint(FFA_MESSAGING[entry["messaging"]])),
-            ("ns_interrupt_action",
-             c_uint(FFA_NS_INTERRUPT_ACTION[entry["ns_interrupt_action"]])),
-            ("boot_info_register",
-             c_uint(FFA_BOOT_INFO_REGISTER[entry["boot_info_register"]])),
-            ("ffa_version", c_uint(FFA_VERSIONS[entry["ffa_version"]])),
-        )))
-    count = len(entries)
-    if count == 0:
-        # The SPMC always calls the accessor: hand it a real, empty table.
-        entries.append(c_struct(
-            (("uuids", "NULL"),) +
-            tuple((name, c_uint(0)) for name in (
-                "domain_id", "uuid_count", "execution_contexts", "runtime_el",
-                "messaging", "ns_interrupt_action", "boot_info_register",
-                "ffa_version"))))
-    table = emit_array(lines,
-        "wt_ffa_partition_manifest_t wt_generated_ffa_partitions[{}]".format(
-            len(entries)), entries)
-    lines.extend((
-        "const wt_ffa_partition_manifest_t* wt_generated_ffa_partitions_get("
-        "size_t* count)",
-        "{", "    *count = {}U;".format(count),
-        "    return {};".format(table), "}", ""))
-
-
 def generate_source(manifest, digest, platform=None, platform_header=None,
                     unchecked=False, ffa=None, pool_pages=None):
     lines = [FILE_HEADER.format(name="wolftrust_manifest_generated.c"),
@@ -1243,6 +1243,35 @@ def generate_source(manifest, digest, platform=None, platform_header=None,
     return "\n".join(lines)
 
 
+def count_blocks(regions, shift):
+    intervals = sorted((base >> shift, (base + size - 1) >> shift)
+                       for base, size in regions if size > 0)
+    total = 0
+    end = -1
+    for first, last in intervals:
+        if first > end:
+            total += last - first + 1
+        elif last > end:
+            total += last - end
+        end = max(end, last)
+    return total
+
+
+def table_pool_pages(manifest, spm_table_pages):
+    """Pages for one 4 KB-granule stage-1 table per partition (L1 + one L2 per
+    GB + one L3 per 2 MB of its regions), the SPMC's own table, and a spare set."""
+    domains = {domain["id"]: domain for domain in manifest["domains"]}
+    pages = spm_table_pages + TABLE_SPARE_PAGES
+    for partition in manifest["partitions"]:
+        domain = domains[partition["domain_id"]]
+        regions = [(memory["base"], memory["size"])
+                   for memory in domain["memory_resources"]]
+        regions.append((domain["stack_base"], domain["stack_size"]))
+        pages += (1 + count_blocks(regions, TABLE_L2_SHIFT)
+                  + count_blocks(regions, TABLE_L3_SHIFT))
+    return pages
+
+
 GUEST_IRQ_WORDS = 8
 
 
@@ -1297,35 +1326,6 @@ def guest_macros(domain):
             for name, value in values] + [""]
 
 
-def count_blocks(regions, shift):
-    intervals = sorted((base >> shift, (base + size - 1) >> shift)
-                       for base, size in regions if size > 0)
-    total = 0
-    end = -1
-    for first, last in intervals:
-        if first > end:
-            total += last - first + 1
-        elif last > end:
-            total += last - end
-        end = max(end, last)
-    return total
-
-
-def table_pool_pages(manifest, spm_table_pages):
-    """Pages for one 4 KB-granule stage-1 table per partition (L1 + one L2 per
-    GB + one L3 per 2 MB of its regions), the SPMC's own table, and a spare set."""
-    domains = {domain["id"]: domain for domain in manifest["domains"]}
-    pages = spm_table_pages + TABLE_SPARE_PAGES
-    for partition in manifest["partitions"]:
-        domain = domains[partition["domain_id"]]
-        regions = [(memory["base"], memory["size"])
-                   for memory in domain["memory_resources"]]
-        regions.append((domain["stack_base"], domain["stack_size"]))
-        pages += (1 + count_blocks(regions, TABLE_L2_SHIFT)
-                  + count_blocks(regions, TABLE_L3_SHIFT))
-    return pages
-
-
 def generate_header(manifest, pool_pages=None):
     lines = [FILE_HEADER.format(name="wolftrust_manifest_generated.h"),
              "#ifndef WOLFTRUST_MANIFEST_GENERATED_H",
@@ -1376,13 +1376,13 @@ def generate_header(manifest, pool_pages=None):
             lines.append("#define {}_SIGNAL {}U".format(
                 interrupt_prefix, interrupt["signal"]))
         lines.append("")
-    for domain in manifest["domains"]:
-        if domain["domain_class"] == 2:
-            lines.extend(guest_macros(domain))
     if pool_pages is not None:
         add_symbol("WT_GENERATED_TABLE_POOL_PAGES")
         lines.extend(("#define WT_GENERATED_TABLE_POOL_PAGES {}U".format(
             pool_pages), ""))
+    for domain in manifest["domains"]:
+        if domain["domain_class"] == 2:
+            lines.extend(guest_macros(domain))
     lines.extend((
         "const wt_system_manifest_t* wt_generated_manifest_get(void);", "",
         "#endif", ""))
@@ -1583,6 +1583,8 @@ def main():
     parser.add_argument("--mpu-granule", default="32",
                         type=lambda value: int(value, 0))
     parser.add_argument("--address-bits", choices=("32", "64"), default="32")
+    parser.add_argument("--spm-table-pages", default="0",
+                        type=lambda value: int(value, 0))
     parser.add_argument("--platform-capabilities",
                         type=lambda value: int(value, 0))
     parser.add_argument("--platform-max-domains",
@@ -1617,9 +1619,8 @@ def main():
                         help="allow missing platform, FF-M limit and stack "
                              "inputs (host tests only; a target build "
                              "refuses the output)")
-    parser.add_argument("--spm-table-pages", default="0",
-                        type=lambda value: int(value, 0))
     args = parser.parse_args()
+    pool_pages = None
     if (args.ffm_routed_irq is not None and args.ffm_routed_irq != 0xFFFFFFFF
             and not 0 <= args.ffm_routed_irq < SECURE_VECTOR_IRQS):
         parser.error("--ffm-routed-irq must name a Secure vector or 0xffffffff")
@@ -1661,7 +1662,6 @@ def main():
         "ipc_only": args.ffm_ipc_only,
         "routed_irq": args.ffm_routed_irq,
     }
-    pool_pages = None
 
     try:
         input_bytes = args.input.read_bytes()
@@ -1681,7 +1681,6 @@ def main():
                         args.supported_framework_version, args.mpu_granule,
                         platform, ffm_limits)
         check_stacks(manifest, args.stack)
-        check_spm_private(manifest, args.spm_private, word_max)
         if ffa is not NO_FFA:
             if args.address_bits != "64":
                 raise ManifestError("manifest.ffa needs --address-bits 64")
@@ -1693,6 +1692,7 @@ def main():
                 ffa = {"partitions": []}
         if ffa is NO_FFA:
             ffa = None
+        check_spm_private(manifest, args.spm_private, word_max)
         source = generate_source(manifest, hashlib.sha256(input_bytes).digest(),
                                  platform, args.platform_header,
                                  args.unchecked, ffa, pool_pages)

@@ -487,27 +487,6 @@ def profile_of(port, scenario, requested):
         return None
     return "extended" if "extended" in found else found[0]
 
-QEMU_A_SELFTEST = (
-    ("pull_request", "", "", "versal-virt:smoke virt-gicv3-a72:smoke"),
-    ("pull_request", "ci:qemu-virt", "",
-     "versal-virt:smoke virt-gicv2-a35:full virt-gicv3-a72:full"),
-    ("pull_request", "ci:qemu-versal", "",
-     "versal-virt:full virt-gicv3-a72:smoke"),
-    ("pull_request", "ci:aarch64", "",
-     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
-    ("pull_request", "ci:all", "",
-     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
-    ("push", "", "",
-     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
-    ("schedule", "", "",
-     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
-    ("workflow_dispatch", "", "",
-     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
-    ("workflow_dispatch", "", "versal-virt", "versal-virt:full"),
-    ("workflow_dispatch", "", "qemu-virt",
-     "virt-gicv2-a35:full virt-gicv3-a72:full"),
-)
-
 
 def l3_gaps(port):
     """Problems with a port's level 3 bar on each profile: a required
@@ -558,6 +537,28 @@ def profile_gaps():
         if profile_of(port, "__no_such_scenario__", "") is not None:
             gaps.append("%s: an unknown scenario resolved" % port)
     return gaps
+
+
+QEMU_A_SELFTEST = (
+    ("pull_request", "", "", "versal-virt:smoke virt-gicv3-a72:smoke"),
+    ("pull_request", "ci:qemu-virt", "",
+     "versal-virt:smoke virt-gicv2-a35:full virt-gicv3-a72:full"),
+    ("pull_request", "ci:qemu-versal", "",
+     "versal-virt:full virt-gicv3-a72:smoke"),
+    ("pull_request", "ci:aarch64", "",
+     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
+    ("pull_request", "ci:all", "",
+     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
+    ("push", "", "",
+     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
+    ("schedule", "", "",
+     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
+    ("workflow_dispatch", "", "",
+     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
+    ("workflow_dispatch", "", "versal-virt", "versal-virt:full"),
+    ("workflow_dispatch", "", "qemu-virt",
+     "virt-gicv2-a35:full virt-gicv3-a72:full"),
+)
 
 
 def qemu_a_l3_gaps():
@@ -659,14 +660,14 @@ def main():
                       help="every port's secure-image cross-builds")
     mode.add_argument("--get", metavar="FIELD",
                       help="one registry value of --port by dotted path")
+    mode.add_argument("--selftest", action="store_true",
+                      help="check the registry and the event/label routing")
     mode.add_argument("--aarch64-plan", action="store_true",
                       help="the AArch64 run's include list from "
                            "GITHUB_EVENT_NAME, PR_LABELS, and CELL_INPUT")
     mode.add_argument("--aarch64-flat", action="store_true",
                       help="space-separated AArch64 scenario list for "
                            "run_suite.sh qemu-a (with --tier)")
-    mode.add_argument("--selftest", action="store_true",
-                      help="check the registry and the event/label routing")
     args = parser.parse_args()
 
     if args.list_ports:
@@ -682,11 +683,6 @@ def main():
             return 1
         print("scenario_matrix selftest ok")
         return 0
-    if args.ci_plan:
-        print(json.dumps(ci_plan(os.environ.get("GITHUB_EVENT_NAME", ""),
-                                 os.environ.get("PR_LABELS", "").split(),
-                                 os.environ.get("PORT_INPUT", ""))))
-        return 0
     if args.aarch64_plan:
         print(json.dumps(qemu_a_plan(os.environ.get("GITHUB_EVENT_NAME", ""),
                                      os.environ.get("PR_LABELS", "").split(),
@@ -694,6 +690,11 @@ def main():
         return 0
     if args.aarch64_flat:
         print(" ".join(qemu_a_flat(args.tier)))
+        return 0
+    if args.ci_plan:
+        print(json.dumps(ci_plan(os.environ.get("GITHUB_EVENT_NAME", ""),
+                                 os.environ.get("PR_LABELS", "").split(),
+                                 os.environ.get("PORT_INPUT", ""))))
         return 0
     if args.port is None:
         parser.error("--port is required")

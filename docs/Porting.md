@@ -11,12 +11,10 @@ gates; this page is the human guide.
 wolfTrust separates reusable policy and services from architecture, device,
 and board-specific execution. The registered ports, each with its guide and
 its validation status, are in [Ports](Ports.md); every one reuses the Armv8-M
-architecture adapter unchanged.
-[MIMXRT700 Guide](MIMXRT700-Guide.md) for the two worked examples. A third
-tuple, `aarch64` with the `qemuvirt` and `versal` targets, is validated under
-QEMU (`versal` builds the `xlnx-versal-virt` model today). Support for
-additional ports is an intended extension point. Such ports may reuse common
-policy and service code and an existing architecture adapter when their
+architecture adapter unchanged. The `aarch64` tuple, with the `qemuvirt` and
+`versal` targets, is validated under QEMU (`versal` builds the
+`xlnx-versal-virt` model today) and is not in that registry yet; see
+[AArch64 targets](#aarch64-targets).
 
 Every new port must report its actual capabilities and must not claim
 security properties until they are tested on that target.
@@ -474,34 +472,24 @@ a `lock` step behind the typed acceptance, or refused outright by the port.
   image.
 - The emulator's fault dumps are buffered: an idle-ended run proves the
   lifecycle, and a second boot with `--quit-on-faults` proves the fault.
-4. Supply startup/vector and linker handling appropriate to the target. On
-   Armv8-M, give every object the port links an owner in
-   `tools/secure_owners.txt`, which the post-link layout check reads.
-5. Generate the manifest at build time; the generated source embeds its
-   digest in the Secure image, which a target with an authenticated first
-   stage signs.
-7. On a target with separately built Normal-world guest images (the
-   Armv8-M ports today), add image assembly that patches guest ID, version,
-   size, and digest records before signing wolfTrust.
-9. Implement isolation level 3. Level 3 is required for a new port unless
-   the port specifically targets level 1 or 2, which would first need those
-   levels implemented. On AArch64, reuse the shared
-   layer in `port/common/aarch64/` (below): `mk/arch-aarch64.mk` gates it with
-   `WT_ISOLATION_LEVEL` (default `3`), and since only level 3 exists today any
-   other value stops the build. The manifest's `isolation_profile` states the
-   claim separately: `3`, or `0` (no claim) on a target that cannot yet fence
-   the Secure bands.
 
 ## AArch64 targets
 
-An AArch64 SoC port adds:
+An AArch64 SoC port implements isolation level 3 with the shared layer in
+`port/common/aarch64/` (below): `mk/arch-aarch64.mk` gates it with
+`WT_ISOLATION_LEVEL` (default `3`), and since only level 3 exists today any
+other value stops the build. The manifest's `isolation_profile` states the
+claim separately: `3`, or `0` (no claim) on a target that cannot yet fence
+the Secure bands. The port adds:
 
 - `mk/target-<soc>.mk`: the EL3 text and RAM bands, the boot CPU count, and
   whether the loader already configured the UART and the counter frequency;
 - `port/<soc>/memory_map.h`, `el3_board.c`, and `uart.c` for the monitor;
 - `port/<soc>/l3_port.h` for the level 3 layer (below);
 - `port/<soc>/manifest.json`, whose optional `ffa` section gives each Secure
-  Partition's FF-A properties (see [Building](Building.md)).
+  Partition's FF-A properties (see [Building](Building.md)); the target
+  fragment names it in `WT_PORT_MANIFEST`, since the rendered manifest covers
+  only the registered Armv8-M ports.
 
 The QEMU targets share their Secure EL1 platform code in
 `port/common/aarch64/`: the `wolftrust/platform.h` operations, the partition

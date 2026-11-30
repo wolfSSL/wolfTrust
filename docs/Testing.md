@@ -36,12 +36,6 @@ verification, rollback decisions, IPC and FF-M behavior, SPM policy, gateway
 vectors, Secure Partition layout and recovery, crypto-engine relay and key
 isolation, vault and storage services, attestation and COSE integration,
 firmware update, runtime remeasurement, linked Secure layout, VNET, public PSA
-The manifest_ports suite generates every `port/*/manifest*.json` with that
-port's build arguments, for the `default` profile (update partition left out)
-and the `extended` profile, and runs each through the boot-time validator, the
-port binding, and FF-M activation, since default images validate the manifest only
-at build time. `tests/host/manifest/test_generator.py` checks that each
-manifest the boot-time checks reject also fails generation.
 headers, boot-handoff record consumption, and negative paths. The AArch64
 suites cover the exception-syndrome decoder, the stage-1 table builder and
 domain switches, the FF-A function-id and version rules, the boot-information
@@ -49,6 +43,12 @@ blob, the partition runtime state machine, memory transaction descriptors and
 fragments, notifications, the SPMD's Secure physical instance, the PSA FF-A
 transport, and each AArch64 port's isolation claim against its own manifests
 (an unfenced port claims no isolation level and refuses one).
+The manifest_ports suite generates every `port/*/manifest*.json` with that
+port's build arguments, for the default profile (update partition left out)
+and the `full` profile, and runs each through the boot-time validator, the
+port binding, and FF-M activation, since default images validate the manifest only
+at build time. `tests/host/manifest/test_generator.py` checks that each
+manifest the boot-time checks reject also fails generation.
 The monitor suite checks bounded guest recovery, idle backoff, and terminal
 lifecycle decisions against the production scheduler with simulated architecture
 operations.
@@ -110,7 +110,7 @@ are deleted instead of being reused by the next Make invocation.
 
 The per-PR core/port split workflow builds the `CONFIG_VNET=y` Secure image.
 The M33MU smoke tier builds and runs the `WT_CONFORMANCE=1` `confboot` layout
-on every PR; the VNET layout runs with the full matrix (`ci:h5` label, push
+on every PR; the VNET layout runs with the full matrix (`ci:stm32h563` label, push
 to main, nightly), so both optional isolation-band configurations stay under
 the linked-image check in CI.
 
@@ -204,6 +204,11 @@ hardware scenario. M33MU also drops `FAULTMASK_NS` writes, so the fixture's
 `FAULTMASK_NS` checks print SKIP there. The fixture checks which abandoned
 guest IRQs are queued for retirement; the retiring exception return itself
 runs only in the MIMXRT700 `handlerirqneg` hardware scenario.
+
+The runner sets M33MU's emulated `DBGMCU_IDCODE` to supported STM32H563
+revision X for ordinary scenarios, so they pass through the same production
+silicon guard as hardware. The `revneg` scenario replaces it with engineering
+sample revision Z and requires the guard to halt before either guest starts.
 
 Five scenarios cover processor-state isolation, and the emulator proves less
 than their names suggest:
@@ -431,15 +436,13 @@ WT_ENGINE=native tests/target/run_suite.sh qemu-a tpm tpmneg
 WT_ENGINE=hsm tests/target/run_suite.sh qemu-a pkcs11 pkcs11neg
 ```
 
-`make test-target-a` runs a quick subset (`WT_QEMU_A_SCENARIOS`); CI runs
-every scenario below on the three cells under both engines.
+`make test-target-a` runs a quick subset (`WT_QEMU_A_SCENARIOS`). CI runs the
 common scenarios below on all three cells under both engines, and every
 cell cross-builds the `CONFIG_TPM=y` and `CONFIG_PKCS11=y` Secure images
 with their Normal-world applications. The full tier also runs the four
 interface scenarios under `WT_INTERFACE_PROFILE=full` on every cell and engine;
 their application markers come from `tests/target/lib/scenarios.py`, as on M33MU.
 
-## Hardware
 The runner auto-detects `qemu-system-aarch64` and the `aarch64-none-elf`
 toolchain and skips explicitly otherwise; CI runs it inside
 `ghcr.io/wolfssl/wolfboot-ci-aarch64`. `WT_ENGINE` (default `native`)
@@ -506,6 +509,7 @@ M33MU scenarios have no AArch64 twin:
 - `sealneg`, `sealbootneg`, `sealhaltneg`, and `sealpivotneg` test the
   Armv8-M stack seals.
 
+## Hardware
 
 One runner serves every board: `tests/target/run_hardware.sh <port> <scenario>`
 builds the chain the emulator boots, programs it through the port's profile

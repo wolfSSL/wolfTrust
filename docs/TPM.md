@@ -53,6 +53,10 @@ interface profile follows the runner's `WT_PROFILE` unless
 `WT_INTERFACE_PROFILE` is set. [Footprint](Footprint.md#tpm-20-and-pkcs11)
 has the Secure image and application sizes for every port and engine.
 
+On AArch64 (`qemuvirt`, `versal`) the provider runs in its own S-EL0
+partition with a private data band, rendered from the same `manifest/tpm.json`
+overlay, and the same application runs in the Normal-world payload over FF-A.
+
 ## Application setup
 
 The application builds wolfTPM with `WOLFTPM_USER_TRANSPORT`, which is
@@ -81,10 +85,6 @@ done. The application never handles TPM frames itself, and it does not override
 any wolfTPM function. `tests/firmware/interface-guest/tpm_tests.c` is the
 reference client. wolfTPM's [application transport](https://github.com/wolfSSL/wolfTPM/blob/master/docs/system-interfaces.md#application-transport)
 documents the callback contract.
-
-On AArch64 (`qemuvirt`, `versal`) the provider runs in its own S-EL0
-partition with a private data band, rendered from the same `manifest/tpm.json`
-overlay, and the same application runs in the Normal-world payload over FF-A.
 
 ## Service boundary
 

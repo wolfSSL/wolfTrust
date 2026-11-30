@@ -133,7 +133,6 @@ static psa_status_t wt_attest_op(wt_ffm_runtime_t* runtime,
     }
     return PSA_SUCCESS;
 }
-#endif
 
 int wt_attestation_service_dispatch(void* context, wt_ffm_runtime_t* runtime,
                                     int32_t partition_id)

@@ -48,7 +48,7 @@
 
 #include <wolfssl/wolfcrypt/sha256.h>
 
-#define TEST_HSM_SID 4102U
+#define TEST_HSM_SID 262U
 
 static int checks;
 static int failures;

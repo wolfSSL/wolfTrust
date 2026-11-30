@@ -37,6 +37,7 @@
 #include <wolfHAL/platform/st/stm32h563xx.h>
 #include <wolfHAL/reg.h>
 
+#include "gpdma.h"
 #include "memory_map.h"
 #include "silicon_rev.h"
 #include "stm32h563_regs.h"
@@ -142,7 +143,10 @@ int wt_platform_guest_flash_wrp_ok(uintptr_t window_base, size_t window_size)
 
 #define WT_GTZC_SECCFGR3_SPM (WT_GTZC_SECCFGR3_HASHSEC | \
                               WT_GTZC_SECCFGR3_RNGSEC | \
-                              WT_GTZC_SECCFGR3_PKASEC)
+                              WT_GTZC_SECCFGR3_PKASEC | \
+                              WT_GTZC_SECCFGR3_ETHSEC | \
+                              WT_GTZC_SECCFGR3_SDMMC1SEC | \
+                              WT_GTZC_SECCFGR3_SDMMC2SEC)
 
 /* WT-FFM-0068: read the attribution back, so a register that did not take
  * (or a later write that undid it) halts boot instead of leaving the SPM's
@@ -178,8 +182,12 @@ static int wt_gtzc_init(void)
     size_t i;
     size_t nsWords = (WT_GUEST1_RAM_BASE + WT_GUEST1_RAM_SIZE -
                       WT_RAM_NS_BASE) / (512u * 32u);
+    int ret;
 
-    WT_RCC_AHB1ENR |= WT_RCC_AHB1ENR_GTZC1EN;
+    WT_RCC_AHB1ENR |= WT_RCC_AHB1ENR_GTZC1EN | WT_RCC_AHB1ENR_GPDMA1EN |
+                      WT_RCC_AHB1ENR_GPDMA2EN;
+    (void)WT_RCC_AHB1ENR;
+    ret = wt_h563_gpdma_secure();
 
     for (i = 0; i < 16u; ++i) {
         WT_GTZC1_MPCBB1_SECCFGR[i] = 0xFFFFFFFFu;
@@ -198,10 +206,9 @@ static int wt_gtzc_init(void)
     WT_GTZC1_TZSC_SECCFGR1 &= ~(WT_GTZC_SECCFGR1_USART2SEC |
                                 WT_GTZC_SECCFGR1_USART3SEC);
 
-    /* Crypto peripherals are secure-owned. Do not clear these bits when the
-     * APB/AHB SAU windows are exposed to guests for other devices. STM32H563
-     * has HASH, RNG and PKA in this GTZC register; AES/SAES are not present on
-     * this line and future H5 derivatives should add their bits here. */
+    /* Crypto peripherals and the ETH/SDMMC bus masters are secure-owned. Do
+     * not clear these bits when the SAU windows expose other devices. AES and
+     * SAES are not on this line; future H5 derivatives add their bits here. */
     WT_GTZC1_TZSC_SECCFGR3 |= WT_GTZC_SECCFGR3_SPM;
 
     for (i = 0; i < 4u; ++i) {
@@ -226,7 +233,10 @@ static int wt_gtzc_init(void)
     for (i = 0; i < 20u; ++i) {
         WT_GTZC1_MPCBB3_PRIVCFGR[i] = 0x00000000u;
     }
-    return (wt_gtzc_attribution_ok(nsWords) == 1) ? 0 : -1;
+    if (wt_gtzc_attribution_ok(nsWords) != 1) {
+        ret = -1;
+    }
+    return ret;
 }
 
 #if defined(WT_BUSFAULT_NEG_PROBE) && (WT_BUSFAULT_NEG_PROBE == 1)

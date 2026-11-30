@@ -92,6 +92,13 @@ WT_LOCK_CONFIRM=1 tests/target/provisioning/provisioning_ctrl.sh set-perimeter
 Do not copy these values to another STM32H5 part without checking its reference
 manual, flash geometry, and intended image layout.
 
+On every boot the Secure image also takes the bus masters away from the
+guests. It stops every GPDMA1 and GPDMA2 channel and makes each one Secure,
+privileged and locked, and it keeps ETH, SDMMC1 and SDMMC2 Secure with HASH,
+RNG and PKA. It reads all of this back and refuses to boot when a bit did not
+take. Guests get no DMA: the GTZC curtain moves at every dispatch, and a
+transfer a guest left running would otherwise reach the next guest's RAM.
+
 ## Guest flash write protection
 
 STM32H563 bank-1 WRP bits each cover four 8 KiB sectors, and a cleared bit
@@ -172,8 +179,10 @@ alias, because the GTZC curtain marks the idle guest's blocks Secure. The
 hardened guest flash policy is proven by `wrpoff` on an unprotected fixture
 (the Secure image refuses both guests without the fence) and by `set-wrp`
 rehearsals in provisioning, never by the runner writing WRP. `periphneg` on
-this board also runs Non-secure GPDMA copies out of the Secure image and
-Secure SRAM. The qualification extras are `confboot` (the Arm IPC suite on
+this board also needs every GPDMA channel to read back Secure, privileged and
+locked from the guest. Where a Non-secure copy still runs (M33MU does not
+enforce channel security), copies out of the Secure image and Secure SRAM must
+be refused. The qualification extras are `confboot` (the Arm IPC suite on
 silicon, panic resets through a real `SYSRESETREQ`) and `nsmaskneg` (guest 0
 raises every Non-secure mask, and the Secure tick still slices guest 1
 through `AIRCR.PRIS`, which M33MU does not model).

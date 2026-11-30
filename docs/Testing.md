@@ -330,8 +330,9 @@ runs and exempts the rest with a reason. Beyond the families above:
   partition that faults, or that the SPM must panic, is restarted in place
   once and serves the guests that follow.
 - `periphneg` has guest 0 switch off its own MPU and read the SPM's entropy
-  peripheral through the Non-secure alias; a port with a DMA probe also runs
-  Non-secure DMA copies out of Secure memory. Nothing may be read or changed.
+  peripheral through the Non-secure alias; a port with a DMA probe also needs
+  every DMA channel Secure-owned and runs any Non-secure DMA copy it can out
+  of Secure memory. Nothing may be read or changed.
 - The PSA test guest (`tests/firmware/psa-guest/`) runs `bothpsa` (the client
   lifecycle from both guests in one boot: SHA-256 KAT, ITS and PS, key-ops
   with a cross-key refusal, RNG, AES-CTR, and an attestation token verified

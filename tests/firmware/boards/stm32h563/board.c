@@ -20,8 +20,8 @@
 
 /* STM32H563 peripheral probe (WT-FFM-0068) for the shared bare-metal guest:
  * a privileged Non-secure guest pokes the SPM's RNG through its Non-secure
- * alias, proves a Non-secure GPDMA copy works, then needs every copy out of
- * the Secure image and Secure SRAM refused with nothing landed. */
+ * alias, needs every GPDMA channel Secure-owned, and where a Non-secure copy
+ * still runs needs every copy out of Secure memory refused. */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -34,6 +34,8 @@
 #define PERIPH_RNG_CR_IE     (1u << 3)
 #define PERIPH_RCC_AHB1ENR   ((volatile uint32_t*)0x44020C88u)
 #define PERIPH_GPDMA1_NS     0x40020000u
+#define PERIPH_GPDMA2_NS     0x40021000u
+#define PERIPH_GPDMA_ALL     0xFFu
 #define PERIPH_CH0(off)      ((volatile uint32_t*)(PERIPH_GPDMA1_NS + 0x50u + (off)))
 #define PERIPH_SENTINEL      0xA5A5A5A5u
 #define PERIPH_WORDS         4u
@@ -151,6 +153,26 @@ static int periph_dma_secure_copy(uint32_t src, int zero_fill_ok)
     return rc;
 }
 
+/* SECCFGR, PRIVCFGR and RCFGLOCKR read the same from the Non-secure alias;
+ * every channel must be Secure, privileged and locked. */
+static int periph_dma_guest_owned(void)
+{
+    static const uint32_t bases[2] = { PERIPH_GPDMA1_NS, PERIPH_GPDMA2_NS };
+    uint32_t b;
+    uint32_t off;
+    int owned = 0;
+
+    for (b = 0u; b < 2u; b++) {
+        for (off = 0u; off <= 0x08u; off += 4u) {
+            if ((*(volatile uint32_t*)(bases[b] + off) & PERIPH_GPDMA_ALL) !=
+                    PERIPH_GPDMA_ALL) {
+                owned = 1;
+            }
+        }
+    }
+    return owned;
+}
+
 int guest_board_periph_probe(void)
 {
     int leaked = 0;
@@ -169,10 +191,10 @@ int guest_board_periph_probe(void)
         leaked = 1;
         *PERIPH_RNG_CR_NS = 0u;
     }
-    if (periph_dma_control_ok() == 0) {
-        inconclusive = 1;
+    if (periph_dma_guest_owned() != 0) {
+        leaked = 1;
     }
-    else {
+    else if (periph_dma_control_ok() != 0) {
         /* The signed image header starts with nonzero magic. */
         rc = periph_dma_secure_copy(GUEST_PERIPH_SECURE_IMAGE, 1);
         leaked |= (rc == PERIPH_DMA_LEAKED);

@@ -1437,12 +1437,14 @@ static void exercise_mpu_bypass_probe(void)
 
 #if defined(WT_PERIPH_NEG_PROBE)
 /* WT-FFM-0068 negatives: a privileged NS kernel pokes the SPM's RNG through
- * its Non-secure alias, then aims a Non-secure GPDMA channel at the Secure
- * image and Secure SRAM. Each must read nothing and change nothing. */
+ * its Non-secure alias, needs every GPDMA channel Secure-owned, and where a
+ * Non-secure copy still runs aims it at the Secure image and Secure SRAM. */
 #define PERIPH_RNG_CR_NS     ((volatile uint32_t *)0x420C0800u)
 #define PERIPH_RNG_CR_IE     (1u << 3)
 #define PERIPH_RCC_AHB1ENR   ((volatile uint32_t *)0x44020C88u)
 #define PERIPH_GPDMA1_NS     0x40020000u
+#define PERIPH_GPDMA2_NS     0x40021000u
+#define PERIPH_GPDMA_ALL     0xFFu
 #define PERIPH_CH0(off)      ((volatile uint32_t *)(PERIPH_GPDMA1_NS + 0x50u + (off)))
 #define PERIPH_SECURE_IMAGE  0x08060000u
 #define PERIPH_SECURE_SRAM   0x20030000u
@@ -1550,6 +1552,26 @@ static int periph_dma_secure_copy(uint32_t src, int zero_fill_ok)
 	return PERIPH_DMA_INCONCLUSIVE;
 }
 
+/* SECCFGR, PRIVCFGR and RCFGLOCKR read the same from the Non-secure alias;
+ * every channel must be Secure, privileged and locked. */
+static int periph_dma_guest_owned(void)
+{
+	static const uint32_t bases[2] = { PERIPH_GPDMA1_NS, PERIPH_GPDMA2_NS };
+	uint32_t b;
+	uint32_t off;
+	int owned = 0;
+
+	for (b = 0u; b < 2u; b++) {
+		for (off = 0u; off <= 0x08u; off += 4u) {
+			if ((*(volatile uint32_t *)(bases[b] + off) &
+			     PERIPH_GPDMA_ALL) != PERIPH_GPDMA_ALL) {
+				owned = 1;
+			}
+		}
+	}
+	return owned;
+}
+
 static void exercise_periph_neg_probe(void)
 {
 	uint8_t out[16];
@@ -1578,11 +1600,11 @@ static void exercise_periph_neg_probe(void)
 		leaked = 1;
 		*PERIPH_RNG_CR_NS = 0u;
 	}
-	if (periph_dma_control_ok() == 0) {
-		LOG_ERR("wolfTrust periph probe: NS DMA control copy failed");
-		inconclusive = 1;
+	if (periph_dma_guest_owned() != 0) {
+		LOG_ERR("wolfTrust periph probe: a GPDMA channel is not Secure-owned");
+		leaked = 1;
 	}
-	else {
+	else if (periph_dma_control_ok() != 0) {
 		/* The signed image header starts with nonzero magic. */
 		rc = periph_dma_secure_copy(PERIPH_SECURE_IMAGE, 1);
 		leaked |= (rc == PERIPH_DMA_LEAKED);

@@ -39,6 +39,7 @@ TARGET_CFLAGS := -DWHAL_CFG_STM32H5_RNG_DIRECT_API_MAPPING
 
 TARGET_PLATFORM_SRC := $(PORT_DIR)/platform_stm32h563.c
 TARGET_EXTRA_SRCS := \
+    $(PORT_DIR)/gpdma.c \
     $(PORT_DIR)/silicon_rev.c \
     $(PORT_DIR)/silicon_guard.c \
     $(WOLFHAL_DIR)/src/reg.c \

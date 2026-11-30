@@ -178,8 +178,9 @@ jobs:
       # non-LTO map. Each port's port.json holds its non-crypto and SPM
       # ceilings; lower them as size work lands.
       - name: Hold the non-crypto and SPM Secure flash under their ceilings
+        if: matrix.leg != 'common'
         run: |
-          for target in $(python3 tests/target/lib/scenario_matrix.py --list-ports); do
+          for target in $WT_CI_PORT; do
             noncrypto_max=$(python3 tests/target/lib/scenario_matrix.py --port $target \
               --get build.noncrypto_max)
             spm_max=$(python3 tests/target/lib/scenario_matrix.py --port $target \

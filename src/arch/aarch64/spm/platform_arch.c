@@ -172,6 +172,12 @@ int wt_arch_range_is_mmio(uintptr_t base, size_t size)
     return 0;
 }
 
+/* Only an SPI can be a partition's signal; SGIs and PPIs stay the SPMC's. */
+bool wt_arch_secure_irq_routed(uint32_t irq)
+{
+    return (irq >= 32u) && (irq < WT_GIC_INTID_LIMIT);
+}
+
 void wt_arch_restore_guest_bank(const wt_guest_context_t* context)
 {
     (void)context;

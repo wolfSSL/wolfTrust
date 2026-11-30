@@ -104,7 +104,7 @@ QEMU_A_CELLS = (
                       "devices from the Normal world (#45)"}},
 )
 
-# Isolation level 3 scenarios every AArch64 port runs in its full tier; a cell
+# Isolation level 3 scenarios every AArch64 port runs in its all tier; a cell
 # that cannot names it in its "l3_exempt" map with the reason (an open issue).
 QEMU_A_L3_REQUIRED = frozenset((
     "crossdomain", "spfaultneg", "manifestneg", "manifestneg2",
@@ -139,7 +139,7 @@ QEMU_A_ACS = (
 
 # smoke: the catch-most subset, mirroring the M33MU smoke sets, on the
 # representative GICv3 virt cell (both engines) and the versal cell (native).
-# boot-smp2 and the ACS stay in the full tier.
+# boot-smp2 and the ACS stay in the all tier.
 QEMU_A_SMOKE = ("smoke", "boot", "positive", "crossdomain", "ffa-direct",
                 "confboot", "devcrypto")
 QEMU_A_SMOKE_CELLS = {"virt-gicv3-a72": ENGINES, "versal-virt": ("native",)}
@@ -217,11 +217,11 @@ def qemu_a_cell_suite(cell):
 def qemu_a_full(cell):
     out = []
     for engine in ENGINES:
-        out.append(qemu_a_entry(cell, engine, "suite", "full",
+        out.append(qemu_a_entry(cell, engine, "suite", "all",
                                 qemu_a_cell_suite(cell)))
-        out.append(qemu_a_entry(cell, engine, "acs", "full", QEMU_A_ACS))
-        out.append(qemu_a_entry(cell, engine, "interface", "full",
-                                QEMU_A_INTERFACE, "full"))
+        out.append(qemu_a_entry(cell, engine, "acs", "all", QEMU_A_ACS))
+        out.append(qemu_a_entry(cell, engine, "interface", "all",
+                                QEMU_A_INTERFACE, "extended"))
     return out
 
 
@@ -233,7 +233,7 @@ def qemu_a_smoke(cell):
 def qemu_a_plan(event, labels, cell_input):
     """Every AArch64 job of one workflow run: a pull request gets the smoke
     subset unless ci:all, ci:aarch64, or the cell's family label asks for the
-    full suite and ACS; a push, the schedule, or a dispatch gets the full tier
+    full suite and ACS; a push, the schedule, or a dispatch gets the all tier
     of the selected cells."""
     out = []
     for cell in QEMU_A_CELLS:
@@ -252,7 +252,7 @@ def qemu_a_plan(event, labels, cell_input):
 
 
 def qemu_a_flat(tier):
-    return list(QEMU_A_SUITE if tier == "full" else QEMU_A_SMOKE)
+    return list(QEMU_A_SUITE if tier == "all" else QEMU_A_SMOKE)
 
 
 def group_name(port, profile, scenario):
@@ -542,22 +542,22 @@ def profile_gaps():
 QEMU_A_SELFTEST = (
     ("pull_request", "", "", "versal-virt:smoke virt-gicv3-a72:smoke"),
     ("pull_request", "ci:qemu-virt", "",
-     "versal-virt:smoke virt-gicv2-a35:full virt-gicv3-a72:full"),
+     "versal-virt:smoke virt-gicv2-a35:all virt-gicv3-a72:all"),
     ("pull_request", "ci:qemu-versal", "",
-     "versal-virt:full virt-gicv3-a72:smoke"),
+     "versal-virt:all virt-gicv3-a72:smoke"),
     ("pull_request", "ci:aarch64", "",
-     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
+     "versal-virt:all virt-gicv2-a35:all virt-gicv3-a72:all"),
     ("pull_request", "ci:all", "",
-     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
+     "versal-virt:all virt-gicv2-a35:all virt-gicv3-a72:all"),
     ("push", "", "",
-     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
+     "versal-virt:all virt-gicv2-a35:all virt-gicv3-a72:all"),
     ("schedule", "", "",
-     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
+     "versal-virt:all virt-gicv2-a35:all virt-gicv3-a72:all"),
     ("workflow_dispatch", "", "",
-     "versal-virt:full virt-gicv2-a35:full virt-gicv3-a72:full"),
-    ("workflow_dispatch", "", "versal-virt", "versal-virt:full"),
+     "versal-virt:all virt-gicv2-a35:all virt-gicv3-a72:all"),
+    ("workflow_dispatch", "", "versal-virt", "versal-virt:all"),
     ("workflow_dispatch", "", "qemu-virt",
-     "virt-gicv2-a35:full virt-gicv3-a72:full"),
+     "virt-gicv2-a35:all virt-gicv3-a72:all"),
 )
 
 
@@ -574,10 +574,10 @@ def qemu_a_l3_gaps():
                             (cell["name"], scenario))
         profiled = [e for e in qemu_a_full(cell) if e["kind"] == "interface"]
         if sorted(e["engine"] for e in profiled) != sorted(ENGINES) or \
-                any(e["interface_profile"] != "full" or
+                any(e["interface_profile"] != "extended" or
                     e["scenarios"].split() != list(QEMU_A_INTERFACE)
                     for e in profiled):
-            gaps.append("%s does not plan the full-profile interface runs" %
+            gaps.append("%s does not plan the extended-profile interface runs" %
                         cell["name"])
         for scenario, reason in sorted(cell.get("l3_exempt", {}).items()):
             if scenario not in QEMU_A_L3_REQUIRED:

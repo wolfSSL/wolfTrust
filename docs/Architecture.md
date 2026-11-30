@@ -10,9 +10,9 @@ enforce that policy.
 Two architecture ports run the same policy and service code. The Armv8-M
 adapter with the STM32H563 port is the reference implementation validated on
 hardware; its default configuration runs one Non-secure guest on one
-Cortex-M33 (two with `WT_MAX_GUESTS=2`, as the `extended` build profile does) and
-exposes Secure services through FF-M IPC. The AArch64 adapter replaces Trusted
-Firmware-A on Cortex-A and is validated under QEMU; see
+Cortex-M33 (two with `WT_MAX_GUESTS=2`, as the `extended` build profile does)
+and exposes Secure services through FF-M IPC. The AArch64 adapter replaces
+Trusted Firmware-A on Cortex-A and is validated under QEMU; see
 [AArch64 architecture](#aarch64-architecture). The boot flow, isolation, and
 scheduling sections below describe the Armv8-M reference port.
 

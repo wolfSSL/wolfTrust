@@ -25,7 +25,7 @@ An accepted upload queues analysis; results appear after Coverity processes it.
 | **M33MU smoke** | every PR | each port not marked label only, on both crypto engines (its smoke tier in `port.json`) |
 | **M33MU all** | PR labels `ci:all`, `ci:m33mu` or a port's own label; push to main; `cron: 0 8 * * *`; `workflow_dispatch` (port input) | every scenario of that port on both engines (see below) |
 | **AArch64 smoke** | every PR | a representative subset: `virt-gicv3-a72` `smoke boot positive crossdomain ffa-direct confboot devcrypto` on both crypto engines, `versal-virt` the same on the native engine |
-| **AArch64 full** | PR labels `ci:all`, `ci:aarch64`, `ci:qemu-virt`, `ci:qemu-versal`; push to main; nightly; `workflow_dispatch` (cell input) | every AArch64 scenario and the Arm FF-A ACS groups on three QEMU cells under both crypto engines (see below) |
+| **AArch64 all** | PR labels `ci:all`, `ci:aarch64`, `ci:qemu-virt`, `ci:qemu-versal`; push to main; nightly; `workflow_dispatch` (cell input) | every AArch64 scenario and the Arm FF-A ACS groups on three QEMU cells under both crypto engines (see below) |
 
 The M33MU workflow (`m33mu.yml`) is label-selected the way wolfProvider's
 `pr-osp-select.yml` is: a `select` job checks the routing table
@@ -103,9 +103,9 @@ full matrix. The cells and the smoke subset live in
 
 | Check name | What it proves |
 |------------|----------------|
-| `el3_<cell>_<engine>` | the EL3 image links under the symbol guard, the `CONFIG_TPM=y` and `CONFIG_PKCS11=y` Secure images and their Normal-world applications cross-build, then the tier's QEMU AArch64 scenarios run through `tests/target/run_suite.sh qemu-a` (the full tier includes `tpm`, `tpmneg`, `pkcs11`, and `pkcs11neg`) |
-| `interface_full_<cell>_<engine>` | `tpm`, `tpmneg`, `pkcs11`, and `pkcs11neg` with `WT_INTERFACE_PROFILE=full` (the `el3_` job runs them on the default profile; full tier only) |
-| `ffa_acs_<cell>_<engine>` | the Arm FF-A ACS groups (discovery, direct and indirect messaging, memory, notifications, interrupts) at their asserted floors (full tier only) |
+| `el3_<cell>_<engine>` | the EL3 image links under the symbol guard, the `CONFIG_TPM=y` and `CONFIG_PKCS11=y` Secure images and their Normal-world applications cross-build, then the tier's QEMU AArch64 scenarios run through `tests/target/run_suite.sh qemu-a` (the all tier includes `tpm`, `tpmneg`, `pkcs11`, and `pkcs11neg`) |
+| `interface_full_<cell>_<engine>` | `tpm`, `tpmneg`, `pkcs11`, and `pkcs11neg` with `WT_INTERFACE_PROFILE=extended` (the `el3_` job runs them on the default profile; all tier only) |
+| `ffa_acs_<cell>_<engine>` | the Arm FF-A ACS groups (discovery, direct and indirect messaging, memory, notifications, interrupts) at their asserted floors (all tier only) |
 
 To run a scenario locally, use `tests/target/run_qemu_a_scenario.sh <key>`
 with `MACHINE`, `GIC`, `CPU`, and `WT_ENGINE` set as in the workflow.

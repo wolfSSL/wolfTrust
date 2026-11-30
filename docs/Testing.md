@@ -44,8 +44,8 @@ fragments, notifications, the SPMD's Secure physical instance, the PSA FF-A
 transport, and each AArch64 port's isolation claim against its own manifests
 (an unfenced port claims no isolation level and refuses one).
 The manifest_ports suite generates every `port/*/manifest*.json` with that
-port's build arguments, for the default profile (update partition left out)
-and the `full` profile, and runs each through the boot-time validator, the
+port's build arguments, for the `default` profile (update partition left out)
+and the `extended` profile, and runs each through the boot-time validator, the
 port binding, and FF-M activation, since default images validate the manifest only
 at build time. `tests/host/manifest/test_generator.py` checks that each
 manifest the boot-time checks reject also fails generation.
@@ -439,9 +439,10 @@ WT_ENGINE=hsm tests/target/run_suite.sh qemu-a pkcs11 pkcs11neg
 `make test-target-a` runs a quick subset (`WT_QEMU_A_SCENARIOS`). CI runs the
 common scenarios below on all three cells under both engines, and every
 cell cross-builds the `CONFIG_TPM=y` and `CONFIG_PKCS11=y` Secure images
-with their Normal-world applications. The full tier also runs the four
-interface scenarios under `WT_INTERFACE_PROFILE=full` on every cell and engine;
-their application markers come from `tests/target/lib/scenarios.py`, as on M33MU.
+with their Normal-world applications. The all tier also runs the four
+interface scenarios under `WT_INTERFACE_PROFILE=extended` on every cell and
+engine; their application markers come from `tests/target/lib/scenarios.py`,
+as on M33MU.
 
 The runner auto-detects `qemu-system-aarch64` and the `aarch64-none-elf`
 toolchain and skips explicitly otherwise; CI runs it inside

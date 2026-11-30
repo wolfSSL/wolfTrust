@@ -1266,6 +1266,10 @@ int wt_hsm_vault_floors_mark(void)
         return 0;
     }
     table.reserved |= WT_HSM_VAULT_FLOORS_SET;
+    if (wt_hsm_vault_reserve_in(g_vault_nvm,
+            wt_hsm_vault_storage_size(sizeof(table)), 1U) != PSA_SUCCESS) {
+        return -1;
+    }
     return (wt_hsm_vault_commit(NULL, NULL, &table, WH_NVM_ID_INVALID) ==
             PSA_SUCCESS) ? 0 : -1;
 }

@@ -300,7 +300,10 @@ data area, and a backup copy of the header in its last unit. Every record is a
 whole 16-byte unit that the flash programs once.
 
 - A slot is its metadata (two units), the object's data in the data area, and
-  a commit unit programmed last. Only a slot whose commit is intact counts.
+  a commit unit and its twin, programmed last. Only a slot with an intact
+  commit unit counts. A commit unit damaged after the slot committed is read
+  from its twin, so the last write cannot pass for a torn one and bring back
+  the version it replaced.
 - Commit and header units store each value next to its complement, so a torn
   program never reads as valid.
 - Writes append. A newer slot with the same ID replaces the older one, which
@@ -314,8 +317,11 @@ whole 16-byte unit that the flash programs once.
   into the other partition, and an old copy that fails its erase stops the
   store until a boot erases it.
 - A sealed vault object and its counter table entry commit together: both
-  slots are written provisional and one commit unit makes them current, so a
-  cut never leaves a sealed object without its replay counter.
+  slots are written provisional and one commit makes them current, so a cut
+  never leaves a sealed object without its replay counter.
+- The vault counter table records that the rollback floors exist. A locked
+  device whose store cannot record that refuses to launch its guests, so a
+  lost floor table is never taken for a first boot.
 - A power cut leaves either the state before the operation or the state after
   it. A slot torn by the cut is dropped by the next write, which first
   compacts.

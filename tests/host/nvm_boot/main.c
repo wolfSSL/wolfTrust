@@ -268,8 +268,8 @@ static int test_avail_size(uint32_t* out)
            WH_ERROR_OK ? 0 : -1;
 }
 
-/* Leave free data for more than one floor table but less than two. */
-static int test_fill_data(void)
+/* Leave room for at least tables floor tables but not one more. */
+static int test_fill_data(uint32_t tables)
 {
     static uint8_t data[512];
     whNvmMetadata meta;
@@ -291,8 +291,8 @@ static int test_fill_data(void)
         return -1;
     }
     extent = before - after;
-    while (after >= 2U * extent) {
-        len = after - extent - (extent / 2U);
+    while (after >= (tables + 1U) * extent) {
+        len = after - tables * extent - (extent / 2U);
         if (len > sizeof(data)) {
             len = sizeof(data);
         }
@@ -305,7 +305,7 @@ static int test_fill_data(void)
             return -1;
         }
     }
-    return after >= extent ? 0 : -1;
+    return after >= tables * extent ? 0 : -1;
 }
 
 static int test_floor_is(uint32_t floor)
@@ -368,7 +368,7 @@ static void test_floor_create_keeps_supersede_room(void)
     int created;
     int advanced;
 
-    check(test_store_up() == 0 && test_fill_data() == 0,
+    check(test_store_up() == 0 && test_fill_data(1U) == 0,
           "boot store holds room for one floor table but not two");
     wt_hsm_set_boot_lifecycle(PSA_LIFECYCLE_SECURED);
     g_quarantined = 0U;
@@ -506,6 +506,24 @@ static void test_native_floors_kept(void)
     check(wt_hsm_rollback_enforce(1U) == WT_ROLLBACK_OK && test_floor_is(1U),
           "ASSEMBLY_AND_TEST: missing floors are recreated");
 }
+
+/* Floors written in a store with no room left to record them. */
+static void test_native_floors_unrecorded(void)
+{
+    check(test_store_up() == 0 && test_fill_data(3U) == 0,
+          "store left room for the floor tables but not the mark");
+    wt_hsm_set_boot_lifecycle(PSA_LIFECYCLE_ASSEMBLY_AND_TEST);
+    g_quarantined = 0U;
+    check(wt_hsm_rollback_enforce(1U) == WT_ROLLBACK_OK && test_floor_is(1U) &&
+          g_quarantined == 0U && wt_hsm_vault_floors_provisioned() == 0,
+          "ASSEMBLY_AND_TEST: unrecorded floors retry on the next boot");
+    wt_hsm_set_boot_lifecycle(PSA_LIFECYCLE_SECURED);
+    g_quarantined = 0U;
+    check(wt_hsm_rollback_enforce(1U) == WT_ROLLBACK_REFUSED &&
+          g_quarantined == TEST_GUESTS &&
+          wt_hsm_vault_floors_provisioned() == 0,
+          "SECURED: floors the store cannot record quarantine every guest");
+}
 #endif
 
 int main(void)
@@ -522,6 +540,7 @@ int main(void)
     test_native_seal_pair();
     test_native_wnv1_refused();
     test_native_floors_kept();
+    test_native_floors_unrecorded();
 #endif
 
     if (g_failures != 0) {

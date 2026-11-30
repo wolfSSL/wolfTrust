@@ -223,6 +223,17 @@ uint32_t wt_hsm_active_image_version(void)
 }
 #endif
 
+#if defined(WT_NVM_STORE_NATIVE)
+/* A locked device never runs with floors the store has not recorded, so a
+ * lost floor table can never be taken for a first boot. */
+static int wt_nvm_floors_unrecorded(void)
+{
+    return wt_hsm_vault_floors_mark() != 0 && wt_nvm_reformat_allowed() == 0;
+}
+#else
+#define wt_nvm_floors_unrecorded() 0
+#endif
+
 int wt_hsm_rollback_enforce(uint32_t image_version)
 {
     wt_rollback_table_t table;
@@ -314,10 +325,8 @@ int wt_hsm_rollback_enforce(uint32_t image_version)
     /* The first boot that finds no table writes one while the store is still
      * empty, so later advances only supersede it; that create alone failing
      * persists nothing new, so it retries next boot instead of refusing. */
-    if (!changed && loaded == 1) {
-        (void)wt_nvm_rollback_store(&table);
-    }
-    if (changed && wt_nvm_rollback_store(&table) != 0) {
+    if (((changed || loaded == 1) && wt_nvm_rollback_store(&table) != 0 &&
+            changed) || wt_nvm_floors_unrecorded()) {
         /* An unpersisted floor must not launch guests: the next reset would
          * accept the previous floor again. Quarantine fail-closed; secure
          * services stay up so the wedge is observable and recoverable. */
@@ -326,10 +335,6 @@ int wt_hsm_rollback_enforce(uint32_t image_version)
         }
         return WT_ROLLBACK_REFUSED;
     }
-#if defined(WT_NVM_STORE_NATIVE)
-    /* A failed mark is retried on the next boot. */
-    (void)wt_hsm_vault_floors_mark();
-#endif
 
     return WT_ROLLBACK_OK;
 }

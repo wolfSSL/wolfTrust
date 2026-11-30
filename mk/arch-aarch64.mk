@@ -206,6 +206,11 @@ ARCH_LDFLAGS := -Wl,--undefined=wt_boot_run
 define arch_image_checks
 	$(WT_L3_TOOL) --check-manifest $(MANIFEST_INPUT) $(PORT_DIR)/memory_map.h \
 		|| { rm -f $(SECURE_ELF); exit 1; }
+	@python3 $(ROOT)/tools/check_secure_layout.py --ownership-only \
+		--owner-profile aarch64 --nm $(TOOLPREFIX)nm $(SECURE_ELF) \
+		--map $(SECURE_MAP) --owners $(ROOT)/tools/secure_owners.txt \
+		$(if $(filter 1,$(WT_CONFORMANCE)),,--production) \
+		--objects-nm $(TOOLPREFIX)nm --objects $(ALL_SECURE_OBJS)
 endef
 $(BUILD_DIR)/wolftrust.elf: $(ROOT)/tools/aarch64_l3_layout.py \
     $(PORT_COMMON_DIR)/l3_layout.h $(MANIFEST_INPUT)

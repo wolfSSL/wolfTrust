@@ -20,7 +20,7 @@
 
 /* Native-engine NVM object store behind the wolfHSM whNvmCb table. Each of
  * two flash partitions holds a header unit, a directory of slots (metadata
- * then a commit unit) and a data area. A slot counts only once its commit
+ * then a commit unit and its twin) and a data area. A slot counts only once its commit
  * unit is programmed, after its metadata and data; compaction copies the
  * live objects to the other partition and programs its header last, so a
  * power cut leaves either the old or the new state. Records are units the
@@ -38,7 +38,8 @@
 #define WT_NVS_MAGIC        0x32564E57u /* "WNV2" */
 #define WT_NVS_PROVISIONAL  0x80000000u
 #define WT_NVS_META_UNITS   2u
-#define WT_NVS_SLOT_UNITS   (WT_NVS_META_UNITS + 1u)
+#define WT_NVS_SLOT_UNITS   (WT_NVS_META_UNITS + 2u)
+#define WT_NVS_COMMIT_OFF   (WT_NVS_UNIT * WT_NVS_META_UNITS)
 #define WT_NVS_DIR_OFF      WT_NVS_UNIT
 #define WT_NVS_DATA_OFF     (WT_NVS_UNIT * (1u + WT_NVS_SLOT_UNITS * WT_NVS_SLOTS))
 #define WT_NVS_COPY_LEN     (4u * WT_NVS_UNIT)
@@ -136,6 +137,34 @@ static int wt_nvs_rec_write(const wt_nvs_context_t* ctx, uint32_t off,
 
     wt_nvs_rec_make(rec, a, b);
     return wt_nvs_program(ctx, off, WT_NVS_UNIT, (const uint8_t*)rec);
+}
+
+/* A slot's commit record is written twice, so a commit unit damaged after
+ * the slot committed reads from its twin instead of passing for a torn tail. */
+static int wt_nvs_commit_write(const wt_nvs_context_t* ctx, uint32_t slot_off,
+                               uint32_t a, uint32_t b)
+{
+    uint32_t i;
+    int rc = WH_ERROR_OK;
+
+    for (i = 0u; i < 2u && rc == WH_ERROR_OK; i++) {
+        rc = wt_nvs_rec_write(ctx, slot_off + WT_NVS_COMMIT_OFF +
+                              i * WT_NVS_UNIT, a, b);
+    }
+    return rc;
+}
+
+static int wt_nvs_commit_read(const wt_nvs_context_t* ctx, uint32_t slot_off,
+                              uint32_t* a, uint32_t* b)
+{
+    uint32_t i;
+    int rc = WH_ERROR_ABORTED;
+
+    for (i = 0u; i < 2u && rc != WH_ERROR_OK; i++) {
+        rc = wt_nvs_rec_read(ctx, slot_off + WT_NVS_COMMIT_OFF +
+                             i * WT_NVS_UNIT, a, b);
+    }
+    return rc;
 }
 
 static int wt_nvs_head_read(const wt_nvs_context_t* ctx, uint32_t off,
@@ -277,8 +306,7 @@ static int wt_nvs_scan(wt_nvs_context_t* ctx, uint32_t part)
     ctx->torn = 0u;
     for (i = 0u; i < WT_NVS_SLOTS && rc == WH_ERROR_OK; i++) {
         off = wt_nvs_slot_off(ctx, part, i);
-        if (wt_nvs_rec_read(ctx, off + WT_NVS_UNIT * WT_NVS_META_UNITS,
-                            &key, &start) != WH_ERROR_OK) {
+        if (wt_nvs_commit_read(ctx, off, &key, &start) != WH_ERROR_OK) {
             /* The directory ends here: this slot is blank or torn, and every
              * later one must be blank. A pending provisional slot is torn. */
             rest = slot_bytes * (WT_NVS_SLOTS - i);
@@ -386,8 +414,8 @@ static int wt_nvs_put(wt_nvs_context_t* ctx, uint32_t part, uint32_t pos,
     }
     wt_forceZero(buf, sizeof(buf));
     if (rc == WH_ERROR_OK) {
-        rc = wt_nvs_rec_write(ctx, off + WT_NVS_UNIT * WT_NVS_META_UNITS,
-                              (uint32_t)meta->id | (len << 16), next | prov);
+        rc = wt_nvs_commit_write(ctx, off, (uint32_t)meta->id | (len << 16),
+                                 next | prov);
     }
     return rc;
 }
@@ -425,10 +453,9 @@ static int wt_nvs_copy(wt_nvs_context_t* ctx, uint32_t slot, uint32_t src,
         done += n;
     }
     if (rc == WH_ERROR_OK) {
-        rc = wt_nvs_rec_write(ctx, wt_nvs_slot_off(ctx, dst, pos) +
-                              WT_NVS_UNIT * WT_NVS_META_UNITS,
-                              (uint32_t)s->id | ((uint32_t)s->len << 16),
-                              next);
+        rc = wt_nvs_commit_write(ctx, wt_nvs_slot_off(ctx, dst, pos),
+                                 (uint32_t)s->id | ((uint32_t)s->len << 16),
+                                 next);
     }
     wt_forceZero(buf, sizeof(buf));
     return rc;

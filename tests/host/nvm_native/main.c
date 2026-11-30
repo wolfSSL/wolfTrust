@@ -410,8 +410,12 @@ static void test_corruption(void)
     check(store_open() == WH_ERROR_OK && put(1u, 8u, 0xA1u) == WH_ERROR_OK &&
           put(2u, 8u, 0xA2u) == WH_ERROR_OK, "corruption store seeded");
     g_mem[commit0 + 4u] ^= 0x01u;
+    check(store_open() == WH_ERROR_OK &&
+          wh_Nvm_GetMetadata(&g_nvm, 2u, NULL) == WH_ERROR_OK,
+          "a damaged commit unit opens from its twin");
+    g_mem[commit0 + WT_NVS_UNIT + 4u] ^= 0x01u;
     check(store_open() == WH_ERROR_ABORTED,
-          "a damaged committed slot before a live one is refused");
+          "a committed slot with both commit units damaged is refused");
     g_allow_format = 1;
     check(store_open() == WH_ERROR_OK &&
           wh_Nvm_GetMetadata(&g_nvm, 2u, NULL) == WH_ERROR_NOTFOUND,
@@ -435,6 +439,32 @@ static void test_corruption(void)
     g_nvs.slot[0].len = 0xFFF0u;
     check(wh_Nvm_Read(&g_nvm, 1u, 0u, 8u, (uint8_t[8]){0}) ==
           WH_ERROR_ABORTED, "a forged index entry never reads out of range");
+}
+
+/* The last slot's commit unit damaged after it committed must not pass for
+ * a torn tail, which would bring back the version it replaced. */
+static void test_final_commit_damage(void)
+{
+    uint32_t commit1 = WT_NVS_UNIT + WT_NVS_UNIT * 4u + 2u * WT_NVS_UNIT;
+    uint8_t got = 0u;
+
+    sim_reset();
+    check(store_open() == WH_ERROR_OK && put(1u, 8u, 0xA1u) == WH_ERROR_OK &&
+          put(1u, 8u, 0xB1u) == WH_ERROR_OK, "final commit store seeded");
+    g_mem[commit1 + 4u] ^= 0x01u;
+    check(store_open() == WH_ERROR_OK &&
+          wh_Nvm_Read(&g_nvm, 1u, 0u, 1u, &got) == WH_ERROR_OK && got == 0xB1u,
+          "a damaged final commit keeps the newer version");
+    g_mem[commit1 + 4u] ^= 0x01u;
+    g_mem[commit1 + WT_NVS_UNIT + 4u] ^= 0x01u;
+    check(store_open() == WH_ERROR_OK &&
+          wh_Nvm_Read(&g_nvm, 1u, 0u, 1u, &got) == WH_ERROR_OK && got == 0xB1u,
+          "a damaged commit twin keeps the newer version");
+    g_mem[commit1 + 4u] ^= 0x01u;
+    (void)memset(&g_mem[commit1 + WT_NVS_UNIT], 0xFF, WT_NVS_UNIT);
+    check(store_open() == WH_ERROR_OK &&
+          wh_Nvm_Read(&g_nvm, 1u, 0u, 1u, &got) == WH_ERROR_OK && got == 0xA1u,
+          "a torn commit with a blank twin is still a torn tail");
 }
 
 typedef int (*op_fn)(void);
@@ -919,7 +949,7 @@ static void set_magic(uint32_t part, uint32_t magic)
 /* Commit word of directory slot i in partition 0. */
 static uint32_t commit_off(uint32_t i)
 {
-    return WT_NVS_UNIT + 3u * WT_NVS_UNIT * i + 2u * WT_NVS_UNIT;
+    return WT_NVS_UNIT + 4u * WT_NVS_UNIT * i + 2u * WT_NVS_UNIT;
 }
 
 static void test_provisional(void)
@@ -930,7 +960,7 @@ static void test_provisional(void)
     seed(&before);
     check(op_pair() == WH_ERROR_OK && store_open() == WH_ERROR_OK,
           "provisional store seeded");
-    (void)memset(g_mem + commit_off(4u), 0xFF, WT_NVS_UNIT);
+    (void)memset(g_mem + commit_off(4u), 0xFF, 2u * WT_NVS_UNIT);
     check(store_open() == WH_ERROR_OK && model_matches(&before) &&
           g_nvs.torn != 0u,
           "a provisional slot without its partner is a torn tail");
@@ -946,6 +976,7 @@ static void test_provisional(void)
 
     seed(&before);
     check(op_pair() == WH_ERROR_OK, "ECC provisional store seeded");
+    (void)memset(g_mem + commit_off(4u) + WT_NVS_UNIT, 0xFF, WT_NVS_UNIT);
     g_ecc_off = commit_off(4u);
     g_ecc = 1;
     check(store_open() == WH_ERROR_OK && model_matches(&before),
@@ -967,6 +998,7 @@ int main(void)
     test_basic();
     test_policy();
     test_corruption();
+    test_final_commit_damage();
     test_power_cut();
     test_runtime_fault();
     test_stale_copy();

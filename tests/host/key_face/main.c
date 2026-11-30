@@ -52,7 +52,7 @@
 #define TEST_RECORD WT_VAULT_KEY_LABEL(0U, WT_VAULT_KEY_PSA_RECORD)
 
 #define RAMSIM_SIZE   (64 * 1024)
-#define RAMSIM_SECTOR 4096
+#define RAMSIM_SECTOR 8192
 #define RAMSIM_PAGE   8
 
 static uint8_t g_flash_memory[RAMSIM_SIZE];

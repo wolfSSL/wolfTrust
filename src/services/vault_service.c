@@ -249,7 +249,8 @@ static psa_status_t wt_vault_service_serve(const wt_svc_t* svc,
             }
             break;
         default:
-            status = PSA_ERROR_PROGRAMMER_ERROR;
+            /* Only the retired key ops (5 to 11) reach here. */
+            status = PSA_ERROR_NOT_SUPPORTED;
             break;
         }
     }
@@ -435,7 +436,8 @@ static psa_status_t wt_vault_keystore_serve(const wt_svc_t* svc,
     return status;
 }
 
-#define WT_VAULT_KEYSTORE_FIRST WT_VAULT_OP_KEY_PUT
+/* The retired NVM door ops land in the key face's NOT_SUPPORTED default. */
+#define WT_VAULT_KEYSTORE_FIRST WT_VAULT_OP_NVM_GET_AVAILABLE
 #define WT_VAULT_KEYSTORE_LAST  WT_VAULT_OP_KEY_DEL
 #endif
 

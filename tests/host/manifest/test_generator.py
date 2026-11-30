@@ -293,8 +293,8 @@ class GeneratorTest(unittest.TestCase):
             source = (output / "wolftrust_manifest_generated.c").read_text(
                 encoding="utf-8")
             for line in (
-                    "    { 0x1000U, 1U, 0x10U, 0U, 0U, 1U, 1U },",
-                    "    { 0x2000U, 2U, 0x10U, 1U, 1U, 0U, 0U },",
+                    "    { 0x100U, 1U, 0x10U, 0U, 0U, 1U, 1U },",
+                    "    { 0x200U, 2U, 0x10U, 1U, 1U, 0U, 0U },",
                     "    { 1, 0x00000002U, 0x00000038U },",
                     "    { 2, 0x00000000U, 0x00000038U },",
                     "    { 21U, 32U, 0U },",
@@ -1069,7 +1069,7 @@ class BuildTimeParityTest(unittest.TestCase):
 
     def test_unbindable_dependency_is_rejected(self):
         for dependency, message in ((0x3000, "dependency is unresolved"),
-                                    (0x1000, "depends on its own service")):
+                                    (0x100, "depends on its own service")):
             manifest = ffm_fixture()
             manifest["partitions"][0]["dependencies"] = [dependency]
             self.assert_parity(manifest, fixture_platform(), 0x5, message)

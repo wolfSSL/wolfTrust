@@ -43,12 +43,13 @@
 #define TEST_NS_CLIENT  (-1)
 
 static uint8_t g_large_buffer[65568U];
+static const wt_memory_window_t g_guest_windows[1] = {
+    { .base = (uintptr_t)g_large_buffer, .size = sizeof(g_large_buffer),
+      .attributes = WT_MEM_ATTR_READ | WT_MEM_ATTR_WRITE }
+};
 static const wt_guest_config_t g_guest = {
     .guest_id = 0U,
-    .memory_windows = {
-        { .base = (uintptr_t)g_large_buffer, .size = sizeof(g_large_buffer),
-          .attributes = WT_MEM_ATTR_READ | WT_MEM_ATTR_WRITE }
-    },
+    .memory_windows = g_guest_windows,
     .memory_window_count = 1U
 };
 

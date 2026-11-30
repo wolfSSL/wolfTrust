@@ -203,9 +203,9 @@ int main(void)
 
     status = wt_spm_host_call(TEST_NS_CLIENT, handle, PSA_IPC_CALL,
                          &in_vec, 1U, &out_vec, 1U);
-    size_status = wt_ffm_call(&runtime, TEST_NS_CLIENT, handle,
-                             WT_ATTEST_OP_TOKEN_SIZE, &size_in, 1U,
-                             &size_out, 1U);
+    size_status = wt_spm_host_call(TEST_NS_CLIENT, handle,
+                                   WT_ATTEST_OP_TOKEN_SIZE, &size_in, 1U,
+                                   &size_out, 1U);
     if (status != PSA_ERROR_SERVICE_FAILURE ||
             size_status != PSA_ERROR_SERVICE_FAILURE) {
         (void)fprintf(stderr, "unavailable attestation: token=%d size=%d\n",
@@ -217,7 +217,7 @@ int main(void)
     g_attest_ready = 1;
     out_vec.len = sizeof(token);
     size_out.len = sizeof(token32);
-    status = wt_ffm_call(&runtime, TEST_NS_CLIENT, handle, PSA_IPC_CALL,
+    status = wt_spm_host_call(TEST_NS_CLIENT, handle, PSA_IPC_CALL,
                          &in_vec, 1U, &out_vec, 1U);
     if (status != PSA_SUCCESS) {
         (void)fprintf(stderr, "psa_call(SERVICE_ATTEST) failed st=%d\n",

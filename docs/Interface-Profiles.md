@@ -9,7 +9,10 @@ verification. It also includes the key, session and token management needed to
 use those operations. PKCS#11 retains PIN setup, login, attempt limits and
 recovery. `config/crypto-profiles.json` is the explicit default operation list.
 The extended profile retains the broader operations supported by the pinned
-libraries and this platform's algorithm and memory configuration.
+libraries and this platform's algorithm and memory configuration. See [Target defaults](Macros.md#target-defaults)
+for which targets and layouts support these builds. The
+[Secure PSA profiles](Crypto-Engines.md#psa-crypto-in-the-secure-image-wt_secure_psa1)
+select the algorithms for the PSA Crypto service separately.
 
 ## Select operations
 

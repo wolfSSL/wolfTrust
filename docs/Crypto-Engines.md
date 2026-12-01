@@ -18,13 +18,13 @@ builds. That value is wolfTrust's validated policy profile.
 | | Native crypto engine | wolfHSM engine |
 | --- | --- | --- |
 | Selector | `WT_ENGINE=native` (default) | `WT_ENGINE=hsm` |
-| Guest PSA Crypto | wolfPSA and wolfCrypt execute in the Secure image and the guest links only a client (default). With `WT_SECURE_PSA=0` they execute in the Non-secure guest and only DRBG seed requests cross into the Secure vault | wolfPSA routes supported operations through the wolfHSM client and `SERVICE_HSM` to a per-guest Secure wolfHSM server |
+| Guest PSA Crypto | The guest calls wolfPSA and wolfCrypt in the Secure image. With `WT_SECURE_PSA=0`, they execute in the Non-secure guest and request DRBG seed material from the Secure vault | wolfPSA routes supported operations through the wolfHSM client and `SERVICE_HSM` to a per-guest Secure wolfHSM server |
 | Secure key service | Native request format dispatches wolfCrypt directly; explicitly vault-backed keys are NVM objects | wolfHSM request format dispatches the wolfHSM server and its keystore |
 | Guest volatile PSA keys | Held in the Secure image, or in the guest's Non-secure memory with `WT_SECURE_PSA=0` | Keys for supported offloaded operations are held by the Secure wolfHSM server |
 | Persistent Secure keys | Native vault objects marked `SENSITIVE` and `NONEXPORTABLE` | wolfHSM server-keystore objects with wolfHSM key policy |
 | Attestation IAK | Vault-backed P-256 key used directly by wolfCrypt; with `WT_ATTEST_KEY=hmac`, the port's HMAC key held by the attestation partition | Committed wolfHSM server-keystore key |
 | External HSM path | Not provided by this engine | Available through the wolfHSM server model when a deployment configures a backend; the reference build uses software wolfCrypt |
-| Secure-image footprint | Lower | Adds the wolfHSM protocol, server, per-guest contexts, and per-guest server stacks |
+| Secure-image footprint | Depends on PSA Crypto placement and profile | Adds the wolfHSM protocol, server, per-guest contexts, and per-guest server stacks |
 
 By default the native engine serves all of PSA Crypto, its keys and its
 operation state from the Secure image
@@ -54,9 +54,11 @@ SPM: caller identity + manifest policy + copied IOVECs
   v
 SERVICE_HSM protocol-opaque relay
   |
-  +-- WT_ENGINE=native --> native request --> wolfCrypt + vault key backend
+  +-- WT_ENGINE=native
+  |     +-- native key request --> wolfCrypt + vault key backend
+  |     `-- PSA request --> wolfPSA (WT_SECURE_PSA=1)
   |
-  `-- WT_ENGINE=hsm ----> wolfHSM packet --> per-guest wolfHSM server
+  `-- WT_ENGINE=hsm --> wolfHSM packet --> per-guest wolfHSM server
 ```
 
 The binding is the `wt_hsm_relay_set_submit()` call in
@@ -135,12 +137,13 @@ The header and operation values are declared in
 
 ## PSA Crypto in the Secure image (`WT_SECURE_PSA=1`)
 
-The native engine's default, `WT_SECURE_PSA=1`, links wolfPSA into the
-crypto partition and serves the whole PSA Crypto API from the Secure image.
-The wolfHSM engine defaults to `0` and refuses `1`. The guest links `src/client/psa_crypto_client.c` in place of wolfPSA:
-each `psa_*` call becomes one or more `SERVICE_HSM` requests with operation
-`WT_CRYPTO_OP_PSA`, and no key, operation state or intermediate secret is
-held in Non-secure memory.
+`WT_SECURE_PSA=1` links wolfPSA into the native crypto partition. The
+profile controls which PSA Crypto operations it serves. The guest links
+`src/client/psa_crypto_client.c` and sends `WT_CRYPTO_OP_PSA` requests
+through `SERVICE_HSM`. The Secure service holds the key and operation
+state. PSA calls that export key material or return derived bytes copy
+that output back to the caller. The wolfHSM engine requires
+`WT_SECURE_PSA=0`.
 
 `make WT_SECURE_PSA=0 secure-image` opts out, and a port can set
 `WT_SECURE_PSA ?= 0` in its `mk/target-<soc>.mk` when its Secure RAM cannot
@@ -337,11 +340,11 @@ three reasons, in rough order of how often they apply:
   the wolfHSM client wire (`wh_Client_CryptoCb`), where reworking the guest to
   the native request format is not worth it.
 
-If none of those apply, prefer the native engine: it is smaller, keeps keys
-non-exportable in the vault, and needs no wolfHSM server. The wolfHSM engine
-adds this key-management and offload model on top of the same isolation
-boundary. The native engine is not a weaker FF-M gateway or a reduced-isolation
-build.
+Use the native Secure PSA configuration for a standard PSA client with
+Secure key and operation state. If Secure memory is limited, the native
+guest-local configuration uses the least Secure RAM. Both engines use
+the same FF-M gateway and isolation policy. See [Footprint](Footprint.md)
+for the costs of each configuration.
 
 ## Selecting the engine
 
@@ -360,7 +363,8 @@ engine. The legacy selector remains accepted:
 | `WT_ENGINE_HSM=0` | `WT_ENGINE=native` |
 | `WT_ENGINE_HSM=1` | `WT_ENGINE=hsm` |
 
-The Secure image and both guest images must use the same engine. See
+Use the same `WT_ENGINE` and `WT_SECURE_PSA` settings for the Secure
+image and its guests. See
 [Building](Building.md) for the Zephyr and FreeRTOS guest settings.
 
 ## Measured Secure-image cost
@@ -423,7 +427,7 @@ of allocation headroom over the tested peak. It is not a precise high-water
 measurement or a guarantee for different workloads. This is a fixed
 allocation, not a heap or a claim that every run consumes all 10 KiB.
 
-See [TF-M Compatibility](TF-M-Compatibility.md) for the complete local
+See [Footprint Comparison](Footprint-Comparison.md) for the complete local
 footprint comparison and methodology.
 
 ## Build invariants
@@ -433,10 +437,15 @@ Both engine builds enforce the following after linking:
 1. `mk/arch-armv8m.mk` runs `arm-none-eabi-nm` and writes the complete symbol
    list to `BUILD_DIR/nsc-syms.txt`.
 2. The link check rejects any `__acle_se_*` symbol outside this exact `nm`
-   set: `__acle_se_WolfTrust_FFM_FrameworkVersion`,
-   `__acle_se_WolfTrust_FFM_ServiceVersion`,
-   `__acle_se_WolfTrust_FFM_Connect`, `__acle_se_WolfTrust_FFM_Call`, and
-   `__acle_se_WolfTrust_FFM_Close`.
+   set:
+
+   ```text
+   __acle_se_WolfTrust_FFM_FrameworkVersion
+   __acle_se_WolfTrust_FFM_ServiceVersion
+   __acle_se_WolfTrust_FFM_Connect
+   __acle_se_WolfTrust_FFM_Call
+   __acle_se_WolfTrust_FFM_Close
+   ```
 3. A separate count check requires exactly five `__acle_se_*` symbols, so a
    missing veneer also fails the build.
 4. The same symbol list is searched for `malloc`, `free`, `calloc`,

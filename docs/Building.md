@@ -1,10 +1,14 @@
 # Building
 
-The supported Secure build tuple is Armv8-M on STM32H563. The root Makefile
-includes `mk/target-stm32h563.mk`, `mk/layout.mk`, `mk/arch-armv8m.mk`, and
-`mk/common.mk` (target facts, the resolved layout configuration, architecture
-facts, and the shared build in that order) and cross-compiles a freestanding
-Cortex-M33 image.
+The Secure build supports the Armv8-M ports listed in [Ports](Ports.md):
+STM32H563 (the default), MIMXRT700, MCXN947, and STM32L562. Select one with
+`TARGET=<port>`. The root Makefile includes `mk/profile.mk`, `mk/target-<port>.mk`,
+`mk/layout.mk`, `mk/arch-armv8m.mk`, and
+`mk/common.mk` (profile defaults, target facts, the resolved layout,
+architecture facts, and the shared build in that order) and cross-compiles a freestanding
+Cortex-M33 image. STM32L562 supports only `WT_ENGINE=native`; the other ports
+also support `WT_ENGINE=hsm`. Board guides describe each port's prerequisites
+and memory layout.
 
 ## Prerequisites
 
@@ -14,8 +18,8 @@ Cortex-M33 image.
 - GNU Arm Embedded tools with the `arm-none-eabi-` prefix
 - a native C compiler for host tests
 
-Some submodule URLs use GitHub SSH. Configure GitHub SSH access or an
-equivalent Git URL rewrite before initializing them.
+Submodules use public HTTPS URLs. An existing checkout with older URLs should
+run `git submodule sync --recursive` first.
 
 ```sh
 git submodule update --init --recursive
@@ -47,19 +51,23 @@ make WT_FWU=1 secure-image                     # PSA Firmware Update
 make WT_MANIFEST_RUNTIME_CHECK=1 secure-image  # boot-time manifest check
 make WT_SHA256_FAST=1 secure-image             # unrolled SHA-256 transform
 make WT_ENGINE=hsm secure-image                # the wolfHSM engine
-make WT_PROFILE=extended secure-image          # every add-on, extended PSA set
+make WT_PROFILE=extended secure-image          # two guests, FWU, boot manifest check, fast SHA-256
 make WT_PROFILE=small secure-image             # one AEAD, no AES decryption
-make WT_PROFILE=tiny secure-image              # no ECC: HMAC attestation key, no vault P-256
+make WT_PROFILE=tiny secure-image              # native HMAC attestation, vault P-256 and restart off
 ```
 
-[Macros](Macros.md#build-profiles) lists what each add-on brings back and its
-measured cost.
+[Target defaults](Macros.md#target-defaults) and [Build profiles](Macros.md#build-profiles)
+list the values Make selects, the exclusions, and the cost of each add-on.
 
-The default uses the native crypto engine. Keep separate output directories
-when comparing or retaining both engine builds:
+The native engine is the default. It serves PSA Crypto from the Secure
+image on STM32H563, MIMXRT700 and MCXN947. STM32L562 sets
+`WT_SECURE_PSA=0` by default to keep PSA Crypto in the guest. Use the same
+engine and PSA placement for the Secure image and every guest. Keep separate
+output directories when comparing builds.
 
 ```sh
 make secure-image WT_ENGINE=native BUILD_DIR=build-native
+make secure-image WT_SECURE_PSA=0 BUILD_DIR=build-guest-local-psa
 make secure-image WT_ENGINE=hsm BUILD_DIR=build-hsm
 ```
 
@@ -102,23 +110,31 @@ The manifest is rendered into the build directory from the shared template
 `manifest/base.json` under the build's layout configuration
 (`tools/manifest/render.py`, `WT_LAYOUT_CFLAGS`), so every address and size
 in it is the port's `memory_map.h` value for that build. `CONFIG_VNET=y`
-applies the `manifest/vnet.json` overlay and `WT_CONFORMANCE=1` the
-`manifest/conformance.json` overlay; a port registers the variants it
-supports in `port/<soc>/port.json` (`build.variants`), and
-`build.variant_profiles` limits a variant to the profiles its layout fits.
+applies `manifest/vnet.json`, `WT_CONFORMANCE=1` applies
+`manifest/conformance.json`, `CONFIG_TPM=y` applies `manifest/tpm.json`,
+and `CONFIG_PKCS11=y` applies `manifest/pkcs11.json`. A port registers
+variants in `port/<soc>/port.json` under `build.variants`. The target
+test matrix also uses `build.variant_profiles` to select the profiles
+qualified for a variant.
 
 ```sh
 make CONFIG_VNET=y WT_MAX_GUESTS=2
-make WT_CONFORMANCE=1
+make test-conformance TARGET=stm32h563
 ```
 
 The generator is constrained to FF-M framework version `0x0100`,
 feature mask `0x1` (connection-based IPC), and 32-bit addresses.
 Unsupported capabilities or an invalid resource layout stop the build.
-The generator also checks the manifest against the port's
-`platform_caps.h` limits and each partition stack against the linked level 3
-layout. Without `WT_FWU=1` it leaves the update partition out
-(`--exclude-partition PARTITION_FWU`).
+The generator also checks the manifest against the shared Armv8-M
+`port/common/armv8m/platform_caps.h` limits, any port overrides, and each
+partition stack against the linked level 3
+layout. It emits constant rows for service access, Secure Partition
+dependencies, interrupts and guest memory. The SPM reads those rows in
+every image. `WT_MANIFEST_RUNTIME_CHECK=1` also links the descriptive
+manifest and validates it against the platform at boot. The boot-time isolation
+proofs run when that check is enabled or in the conformance build. Outside the
+conformance variant, `WT_FWU=0` removes `PARTITION_FWU` from the
+generated policy.
 
 ## Build controls
 
@@ -174,30 +190,25 @@ make -C tests/firmware/zephyr-stm32h5 \
     build-guest0-psa build-freertos-guest1
 ```
 
-`WT_ENGINE` must match the Secure image and every guest image. The guest build
-scripts default to `native` and pass the same selector through the Secure and
-guest builds:
+Match both `WT_ENGINE` and `WT_SECURE_PSA` across the Secure image and
+guests. The STM32H563 wrappers default to the native engine with Secure PSA
+Crypto. Pass the settings on the Make command line to select a configuration.
 
 ```sh
-WT_ENGINE=native make -C tests/firmware/zephyr-stm32h5 \
+make -C tests/firmware/zephyr-stm32h5 WT_ENGINE=native WT_SECURE_PSA=1 \
     build-guest0-psa build-freertos-guest1
-WT_ENGINE=hsm make -C tests/firmware/zephyr-stm32h5 \
+make -C tests/firmware/zephyr-stm32h5 WT_ENGINE=native WT_SECURE_PSA=0 \
+    build-guest0-psa build-freertos-guest1
+make -C tests/firmware/zephyr-stm32h5 WT_ENGINE=hsm \
     build-guest0-psa build-freertos-guest1
 ```
 
-For a direct Zephyr configuration rather than the wrapper script:
-
-- native uses `CONFIG_WOLFTRUST_NATIVE_CLIENT=y` and
-  `CONFIG_WOLFTRUST_WOLFHSM_CLIENT=n`; and
-- hsm uses `CONFIG_WOLFTRUST_WOLFHSM_CLIENT=y` and leaves
-  `CONFIG_WOLFTRUST_NATIVE_CLIENT` disabled.
-
-The native Zephyr module links guest wolfCrypt plus
-`src/client/crypto_native_client.c`. The wolfHSM module instead links the
-wolfHSM client, crypto-callback glue, and
-`src/client/hsm_psa_transport.c`. The FreeRTOS
-`build_freertos_guest.sh` script makes the same source and preprocessor choice
-from its `WT_ENGINE` environment variable.
+In a direct Zephyr build, set `CONFIG_WOLFTRUST_NATIVE_CLIENT=y` for
+the native engine. Use `CONFIG_WOLFTRUST_SECURE_PSA=y` for the Secure PSA
+client and `CONFIG_WOLFTRUST_SECURE_PSA=n` for guest-local wolfPSA. For
+wolfHSM, set `CONFIG_WOLFTRUST_WOLFHSM_CLIENT=y` and disable the native
+client. The FreeRTOS wrapper selects the equivalent sources from
+`WT_ENGINE` and `WT_SECURE_PSA`.
 
 This produces:
 

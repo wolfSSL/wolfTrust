@@ -7,12 +7,10 @@ Secure service dispatch. Architecture and target ports provide the execution,
 memory-protection, interrupt, storage, entropy, and boot mechanisms needed to
 enforce that policy.
 
-The only currently supported and validated reference implementation combines
-the Armv8-M adapter with the STM32H563 port. Its default configuration runs
-one Non-secure guest on one Cortex-M33 (two with `WT_MAX_GUESTS=2`, as the
-`extended` build profile does) and exposes Secure services only through FF-M IPC. These are current reference-port choices. The common policy and
-service design is intended for reuse, but current internal contracts still
-contain Armv8-M-specific types and assumptions.
+The Armv8-M adapter runs on STM32H563, STM32L562, MCXN947 and
+MIMXRT700. The STM32H563 is the reference port. A default build runs one
+Non-secure guest, with a second guest available through `WT_MAX_GUESTS=2`.
+See [Supported targets](Targets.md) for the validation scope of each port.
 
 ## Software stack
 
@@ -20,38 +18,42 @@ contain Armv8-M-specific types and assumptions.
 | --- | --- |
 | wolfBoot | Performs the BL2 secure-boot role, authenticates wolfTrust, passes the measured-boot handoff, and swaps authenticated update images. |
 | wolfTrust | Configures isolation, validates the manifest at build time and the guest images at boot, schedules guests and Secure Partitions, implements FF-M IPC, and manages lifecycle and recovery. |
-| wolfPSA | Implements PSA Crypto entry points over wolfCrypt: in the crypto partition by default (`WT_SECURE_PSA=1`), or in the Non-secure guests with `WT_SECURE_PSA=0` or the wolfHSM engine. |
+| wolfPSA | Implements PSA Crypto entry points over wolfCrypt: in the crypto partition when `WT_SECURE_PSA=1`, or in the Non-secure guests with `WT_SECURE_PSA=0`. See [Target defaults](Macros.md#target-defaults). |
 | wolfCrypt | Supplies cryptographic implementations used by wolfPSA and Secure services. The native engine dispatches it directly and, by default, backs wolfPSA in the crypto partition. |
 | wolfHSM | Optional crypto engine providing the client/server key-management model and external-HSM integration path. Both engines use its NVM object-store subset. |
-| wolfCOSE | Encodes and signs COSE_Sign1 attestation tokens. |
+| wolfCOSE | Encodes attestation tokens as COSE_Sign1 with P-256 signatures or COSE_Mac0 with HMAC-SHA256. |
 | wolfIP | Supplies the TCP/IP stack for the optional bare-metal reference guests; the Secure virtual Ethernet switch itself is implemented by wolfTrust. |
 
 ## Portability boundary
 
-Most policy and service code lives under `src/` outside `src/arch/`, but the
-current internal contracts still expose Armv8-M exception-frame and
-MPU-oriented types. `src/arch/armv8m/` supplies the CMSE gateway and pointer
-checks, Secure Partition coroutine switching, and the Secure SVC transport.
-The companion `port/stm32h563/` supplies device startup and guest exception
-paths, context handling, GTZC attribution, guest and Secure MPU programming,
-interrupt routing, flash, entropy, timers, and boot handoff.
+The architecture-neutral SPM core lives in `src/spm/core.c`. It reads
+the generated service, partition and IRQ policy and owns connection slots,
+messages, signals, and copied transfers. Service implementations live under
+`src/services/`.
+`src/arch/common/` supplies the shared SPM gate, scheduling, recovery, and PSA
+API bodies over `wolftrust/arch.h`. `src/arch/armv8m/` supplies CMSE checks,
+context switching, exception handling, timers, SAU/MPU programming, and the
+Secure SVC transport.
+
+`port/common/armv8m/` supplies the shared platform skeleton, partition tables,
+isolation-band layout, and linker script. Each `port/<soc>/` supplies its
+registered device facts, memory map, fabric-attribution hooks, flash and RNG
+drivers, and target-specific checks. Manifests are rendered from the shared
+template under the selected build layout.
 
 Additional Cortex-M ports may reuse the existing interfaces when their
-execution and protection models match. Cortex-A support is an architectural
-goal, not a current capability. It will require a new adapter and changes to
-current internal execution and protection contracts; the design goal is to
-preserve the public manifest, service, IPC, and PSA API contracts. See
-[Porting](Porting.md) for the current boundary.
+execution and protection models match. See [Porting](Porting.md) for the
+current boundary.
 
 ## Boot flow
 
 1. wolfBoot verifies the wolfTrust image and transfers a measured-boot record
    containing the Secure image measurement, lifecycle, and active image
    version.
-2. wolfTrust configures the target's TrustZone, GTZC, Secure MPU, interrupt,
-   and memory policies; binds the generated manifest, which the build has
-   already validated against the port's capabilities; registers
-   the FF-M services; seeds each guest context; and performs an initial
+2. wolfTrust configures the target's TrustZone, fabric attribution, Secure MPU, interrupt,
+   and memory policies, then binds the service and guest rows that the
+   manifest generator validated against the port's capabilities. It seeds
+   each guest context and performs an initial
    signed-record, image-size, manifest-version, digest, and optional WRP check.
 3. wolfTrust consumes the measured-boot handoff, initializes the selected
    [crypto engine](Crypto-Engines.md) and shared persistent vault backend, and
@@ -61,7 +63,7 @@ preserve the public manifest, service, IPC, and PSA API contracts. See
    all are idle. A partition that faults, or stops anywhere but `psa_wait`,
    refuses boot.
 5. Before an accepted guest's first dispatch, the monitor installs that
-   guest's active GTZC, Non-secure MPU, and interrupt policy. With two guests
+   guest's fabric attribution, Non-secure MPU, and interrupt policy. With two guests
    (`WT_MAX_GUESTS=2`) it first repeats its signed-record, image-size,
    manifest-version, digest, and optional WRP checks, because the other guest
    may have run in between.
@@ -85,23 +87,36 @@ The reference port combines several mechanisms:
 - CMSE checks require every request pointer to be Non-secure and inside the
   active guest's declared readable or writable window.
 - The Secure MPU gives each Secure Partition thread shared read/execute image
-  text, read-only constants, its private stack and data, and only its declared
-  shared resources.
+  text, read-only constants, and its own stack and data band. Together these
+  meet FF-M isolation level 3; see
+  [Security Model](Security-Model.md#ff-m-isolation-level-3).
 
 All shipped service loops are scheduled as unprivileged Secure coroutines.
 Operations requiring wider Secure access, including flash programming, entropy,
 NVM locking, and platform reset, trap through privileged SVC handlers that
 verify the calling partition and operation.
 
-The single-image design shares executable text among Secure Partitions. The
-MPU isolates writable state, not code identity; this is an explicit difference
-from separately linked partition images.
-
 Both guest images share one Non-secure flash attribution window, so a privileged
 guest can read peer flash. Hardware write protection (STM32 WRP or the
 MIMXRT700 guest fence) plus `WT_GUEST_FLASH_WRP=1` protects guest-flash
 integrity but not confidentiality. Peripheral and Non-secure NVIC attribution
 are deployment responsibilities; see [Threat Model](Threat-Model.md).
+
+## Generated policy and runtime state
+
+The build renders `manifest/base.json` and the selected overlay using the
+same memory map as the linker and ports. The generator validates the layout
+and writes constant service, partition, interrupt, and memory rows. The
+SPM uses those rows directly. They include service IDs and versions,
+Non-secure access, Secure Partition dependencies and signal masks, and
+the memory windows for each guest. Partition entry wrappers remain
+explicitly linked in the Secure image.
+
+The descriptive manifest is linked when `WT_MANIFEST_RUNTIME_CHECK=1`.
+That option also validates the manifest and its port binding at boot. The
+link-time placement checks and the enforcement of generated policy run in
+every build. See [Manifest generation](Building.md#manifest-generation)
+for the inputs and outputs.
 
 ## FF-M request path
 
@@ -128,7 +143,12 @@ adds its length to that guest's interrupt latency.
 An entry that still arrives while another is in flight means that mask failed,
 and the gateway stops the system rather than re-enter the core. Handles carry
 ownership and generation state, and the SPM rejects stale, cross-owner, or invalid
-transitions.
+transitions. The core keeps one static slot per open connection and
+uses the same slot for its connect, call, and close messages. Only calls
+take a buffer from the shared transfer pool. The connection and message
+handles carry separate generations so a recycled slot can reject stale
+handles. The [FF-M compatibility register](FF-M-Compatibility.md#framework-differences)
+covers resource limits and fault cleanup.
 
 The link step runs `arm-none-eabi-nm` and requires exactly five
 Non-secure-callable symbols:
@@ -146,7 +166,7 @@ fails the build.
 
 Connection-based services use `psa_wait`, `psa_get`,
 `psa_read`, `psa_write`, and `psa_reply`. Each
-service has a statically allocated coroutine stack and blocks until its signal
+Secure Partition has a statically allocated coroutine stack and blocks until its signal
 or interrupt is ready. The dispatcher continues running ready partitions until
 the system is quiescent, which permits partition-to-partition IPC without
 executing one partition on another partition's stack.

@@ -21,6 +21,7 @@
   "m33mu": {
     "arm": "rt700-m33mu",
     "smoke": ["positive", "guestisoneg", "crossdomain", "bothpsa", "confboot", "devcrypto"],
+    "stack_floor": {"min_free": 512, "scenarios": ["positive", "confboot", "devcrypto"]},
     "groups": [
       ["positive", "RT700 positive lifecycle (SAU guest windows)"],
       ["guestisoneg", "RT700 cross-guest store faults and is contained"],

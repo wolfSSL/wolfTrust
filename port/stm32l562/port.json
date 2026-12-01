@@ -31,6 +31,14 @@
       "confboot",
       "devcrypto"
     ],
+    "stack_floor": {
+      "min_free": 512,
+      "scenarios": [
+        "positive",
+        "confboot",
+        "devcrypto"
+      ]
+    },
     "groups": [
       [
         "positive",

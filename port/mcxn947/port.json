@@ -21,6 +21,7 @@
   "m33mu": {
     "arm": "mcxn947-m33mu",
     "smoke": ["positive", "guestisoneg", "crossdomain", "bothpsa", "confboot", "devcrypto"],
+    "stack_floor": {"min_free": 512, "scenarios": ["positive", "confboot", "devcrypto"]},
     "groups": [
       ["positive", "MCXN947 positive lifecycle (SAU guest windows)"],
       ["guestisoneg", "MCXN947 cross-guest store faults and is contained"],

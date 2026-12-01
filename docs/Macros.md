@@ -17,7 +17,7 @@ a variable set explicitly still wins. No profile changes the isolation level.
 
 | `WT_PROFILE` | Secure PSA algorithm set | Flags it sets |
 | --- | --- | --- |
-| `tiny` | `tiny`: CCM, AES-CTR, SHA-256, HMAC and HKDF, no ECC in the PSA surface | `WT_ATTEST_KEY=hmac WT_VAULT_ECC=0` (native engine), so the image links no ECC |
+| `tiny` | `tiny`: CCM, AES-CTR, SHA-256, HMAC and HKDF, no ECC in the PSA surface | `WT_ATTEST_KEY=hmac WT_VAULT_ECC=0` (native engine), so the image links no ECC; `WT_SP_RESTART=0 WT_GUEST_RESTART=0` |
 | `small` | `small`: one AEAD (CCM), AES-CTR, P-256 ECDSA and ECDH, SHA-256, HMAC and HKDF | none |
 | `default` | `default`: GCM and CCM, CTR, P-256 ECDSA and ECDH, SHA-256, HMAC and HKDF | none |
 | `extended` | `extended`: `default` plus CBC, ECB, PBKDF2, TLS 1.2 PRF, SP 800-108, CCM* and deterministic ECDSA | `WT_MAX_GUESTS=2 WT_MANIFEST_RUNTIME_CHECK=1 WT_FWU=1 WT_SHA256_FAST=1` |
@@ -244,8 +244,8 @@ resolved flags and `WT_NO_ECC`.
 | `BUILD_DIR` | Secure build output directory; default `build`. | Must be writable. |
 | `WT_LTO` | Enable Secure-image link-time optimization; default `1`. | Set to `0` for diagnostics or a non-LTO size comparison. The GNU Arm compiler must support `-flto=auto`. |
 | `WT_ENGINE` | Secure crypto engine: `native` (default) dispatches wolfCrypt directly behind the SERVICE_HSM door with explicitly vault-backed keys stored as `SENSITIVE` and `NONEXPORTABLE` NVM objects; `hsm` links the wolfHSM server as a key-management add-on (server-keystore semantics and an external-HSM offload path). Legacy `WT_ENGINE_HSM=0/1` maps onto the selector. | Both engines share the identical FF-M surface (5 veneers, SIDs, manifest, and L3 bands) and run every applicable CI scenario. Guest builds must use the same engine as the Secure image. See [Crypto Engines](Crypto-Engines.md). |
-| `WT_SP_RESTART` | Restart a faulted Secure Partition under its manifest restart policy; default `1`. `0` saves 740 bytes of flash and 4 of RAM. | With `0` the recovery code is built out and any partition fault fails the platform closed through `wt_platform_all_guests_faulted()`. |
-| `WT_GUEST_RESTART` | Restart a faulted Non-secure guest under its restart policy; default `1`. `0` saves 96 bytes of flash and 4 of RAM. | With `0` a faulted guest is quarantined as `FAULTED` and never relaunched. |
+| `WT_SP_RESTART` | Restart a faulted Secure Partition under its manifest restart policy; default `1`, `0` in `tiny`. `0` saves 740 bytes of flash and 4 of RAM. | With `0` the recovery code is built out and any partition fault fails the platform closed through `wt_platform_all_guests_faulted()`. |
+| `WT_GUEST_RESTART` | Restart a faulted Non-secure guest under its restart policy; default `1`, `0` in `tiny`. `0` saves 96 bytes of flash and 4 of RAM. | With `0` a faulted guest is quarantined as `FAULTED` and never relaunched. |
 | `WT_FFM_FORENSICS` | Build the SPM forensic words a debugger reads after a fault (gate rejections, keystore failures, the full first-fault record); default `0`. `1` adds 480 bytes of flash and 104 of RAM. | Diagnostics only. The fault count, first CFSR and SPM fault latch the scenarios read are always built. |
 | `WT_FFM_SP_DOORBELL`, `WT_FFM_SP_RHANDLE`, `WT_FFM_SP_SKIP` | Build the Secure Partition calls no shipped service makes: `psa_notify` and `psa_clear`, `psa_set_rhandle`, and `psa_skip`; each defaults to `1`. `0` builds the call out of the SP API and the SPM gate, which refuses it; all three save 96 bytes of flash. | `0` or `1`. A partition that calls a trimmed function fails to link. `WT_CONFORMANCE=1` needs all three, because the Arm suite calls them. |
 

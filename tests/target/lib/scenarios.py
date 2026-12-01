@@ -206,7 +206,7 @@ SCENARIOS = {
                    blocks=("psa_lifecycle", "attestneg")),
     # tiny with no ECC: the attestation partition restarts on a reset band,
     # reloads its HMAC key, and the guest verifies the COSE_Mac0 it issues.
-    "tinyattest": S(secure="WT_PROFILE=tiny WT_SECURE_PSA=1 WT_RESTART_NEG_PROBE=2", role="hwpsa",
+    "tinyattest": S(secure="WT_PROFILE=tiny WT_SP_RESTART=1 WT_SECURE_PSA=1 WT_RESTART_NEG_PROBE=2", role="hwpsa",
                     guest_flags=SP_PROBE_FLAGS, end="bkpt:0x7f", quit_on_faults=False,
                     engines=("native",), level3=True,
                     blocks=("psa_probe_lifecycle", "l3", "tinyattest")),

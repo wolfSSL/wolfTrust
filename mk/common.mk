@@ -2002,7 +2002,7 @@ print-attest-defs:
 print-profile:
 	@echo $(foreach v,WT_PROFILE WT_SECURE_PSA_PROFILE WT_INTERFACE_PROFILE \
 	    WT_MAX_GUESTS WT_MANIFEST_RUNTIME_CHECK WT_FWU WT_SHA256_FAST \
-	    WT_ATTEST_KEY WT_VAULT_ECC WT_NO_ECC,$(v)=$($(v)))
+	    WT_SP_RESTART WT_GUEST_RESTART WT_ATTEST_KEY WT_VAULT_ECC WT_NO_ECC,$(v)=$($(v)))
 print-layout-cflags:
 	@echo '$(WT_LAYOUT_CFLAGS_ABS)'
 print-build-mode:

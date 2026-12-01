@@ -483,6 +483,11 @@ a `lock` step behind the typed acceptance, or refused outright by the port.
 - Run `tools/check-docs-no-internal-links.sh`; `docs/` is published to the
   wiki and must not reference internal ledgers or developer paths.
 - Cross-build the Secure image with warnings enabled.
+- Boot the port once with `WT_MANIFEST_RUNTIME_CHECK=1`. The default image
+  skips the boot isolation proofs, so this is what checks the port's
+  `wt_platform_sp_shared_regions` against the partition bands.
+- Give the port a `m33mu.stack_floor` in `port.json`; the main stack depth
+  depends on the port's own handlers.
 - On the current Armv8-M port, inspect `nm` output and confirm only the five
   FF-M veneers are Non-secure-callable.
 - On silicon, prove a Non-secure call reaches the Secure side (see the IDAU

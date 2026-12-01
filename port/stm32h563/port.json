@@ -21,6 +21,7 @@
   "m33mu": {
     "arm": "m33mu",
     "smoke": ["positive", "guestisoneg", "crossdomain", "bothpsa", "confboot", "devcrypto"],
+    "stack_floor": {"min_free": 512, "scenarios": ["positive", "confboot", "devcrypto"]},
     "groups": [
       ["positive", "Positive lifecycle"],
       ["bothpsa", "Both-OS PSA parity (Zephyr + FreeRTOS)"],

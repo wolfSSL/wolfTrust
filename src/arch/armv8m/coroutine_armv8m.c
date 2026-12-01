@@ -220,6 +220,49 @@ static void wt_co_check_seal_out(const struct wt_co *co)
     wt_arch_sp_redirect_to_panic_trap(frame);
 }
 
+#if defined(WT_STACK_HWM) && (WT_STACK_HWM > 0)
+/* The fewest free bytes any Secure stack has kept; SWD reads it on silicon. */
+volatile uint32_t g_wt_stack_min_free __attribute__((used)) = 0xFFFFFFFFu;
+
+static uint32_t wt_stack_free(const uint32_t *word, const uint32_t *limit)
+{
+    const uint32_t *start = word;
+
+    while (word < limit && *word == WT_STACK_PAINT) {
+        word++;
+    }
+    return (uint32_t)((uintptr_t)word - (uintptr_t)start);
+}
+
+/* Each return to the SPM reads the main stack and the coroutine just run; a
+ * stack under the WT_STACK_HWM free-byte floor ends the run on BKPT 0x6D. */
+static void wt_co_stack_floor(const struct wt_co *co)
+{
+    extern uint32_t _sstack;
+    extern uint32_t _estack;
+    const uint32_t *base;
+    uint32_t free_bytes;
+    uint32_t co_free;
+
+    free_bytes = wt_stack_free(&_sstack, &_estack);
+    if (co != NULL && co->stack_base != NULL) {
+        base = (const uint32_t *)(const void *)co->stack_base;
+        co_free = wt_stack_free(base + 1,
+                                base + co->stack_size / sizeof(uint32_t));
+        if (co_free < free_bytes) {
+            free_bytes = co_free;
+        }
+    }
+    if (free_bytes < g_wt_stack_min_free) {
+        g_wt_stack_min_free = free_bytes;
+    }
+    if (free_bytes < (uint32_t)WT_STACK_HWM) {
+        __asm volatile("bkpt #0x6D");
+        wt_platform_panic();
+    }
+}
+#endif
+
 /* When the target carries a Secure Partition domain, narrow the MPU to it
  * for the coroutine's run and reinstate the SPM whitelist once control is
  * back on the bootstrap stack. The thread-domain variant keeps PRIVDEFENA
@@ -252,6 +295,9 @@ void wt_co_arch_enter(struct wt_co *to)
     if (domain != NULL) {
         wt_arch_restore_spm_domain();
     }
+#if defined(WT_STACK_HWM) && (WT_STACK_HWM > 0)
+    wt_co_stack_floor(to);
+#endif
 }
 
 void wt_co_arch_leave(void)

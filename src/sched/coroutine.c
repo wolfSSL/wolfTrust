@@ -65,6 +65,18 @@ static void check_canary(struct wt_co *co)
     }
 }
 
+#if defined(WT_STACK_HWM) && (WT_STACK_HWM > 0)
+static void wt_co_stack_paint(const struct wt_co *co)
+{
+    uint32_t *word = (uint32_t *)(void *)co->stack_base;
+    size_t i;
+
+    for (i = 1u; i < co->stack_size / sizeof(uint32_t); i++) {
+        word[i] = WT_STACK_PAINT;
+    }
+}
+#endif
+
 /* -------------------------------------------------------------------------
  * Switch helper: validate canary, update state bookkeeping, call arch.
  * ---------------------------------------------------------------------- */
@@ -145,6 +157,9 @@ static wt_co_t *wt_co_create_common(uint8_t *stack, size_t stack_size,
     co->domain       = (const struct wt_secure_domain *)0;
     co->unprivileged = 0u;
 
+#if defined(WT_STACK_HWM) && (WT_STACK_HWM > 0)
+    wt_co_stack_paint(co);
+#endif
     /* Plant stack canary at the very bottom of the caller-provided buffer. */
     *(volatile uint32_t *)(void *)stack = WT_CO_STACK_CANARY;
 
@@ -261,6 +276,9 @@ int wt_co_reinit(wt_co_t *co, wt_co_entry_fn entry, void *arg)
     co->next_wait = (struct wt_co *)0;
     co->wake_pending = 0u;
 
+#if defined(WT_STACK_HWM) && (WT_STACK_HWM > 0)
+    wt_co_stack_paint(co);
+#endif
     *(volatile uint32_t *)(void *)co->stack_base = WT_CO_STACK_CANARY;
     wt_co_arch_init_stack(co, entry, arg);
     return 0;

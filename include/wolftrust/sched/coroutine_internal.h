@@ -41,6 +41,11 @@
  * Checked at every switch; mismatch causes wt_platform_panic(). */
 #define WT_CO_STACK_CANARY 0xC0C0DEADu
 
+#if defined(WT_STACK_HWM) && (WT_STACK_HWM > 0)
+/* Test builds paint every Secure stack so its peak use can be read. */
+#define WT_STACK_PAINT 0x5A17C0DEu
+#endif
+
 struct wt_co {
     /* Saved MSP for this coroutine. Set to top-of-stack on creation,
      * updated on every switch-out, consumed on switch-in. Architecture-

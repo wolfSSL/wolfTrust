@@ -450,13 +450,21 @@ def resolve(port, scenario, engine="native"):
     if name in faults_by_design(port):
         quit_on_faults = False
     missing = [c for c in row["requires"] if c in caps_absent(port)]
+    secure = row["secure"]
+    blocks = row["blocks"]
+    # The port's stack floor: these scenarios build with the free bytes every
+    # Secure stack must keep, and a stack under it ends the run on BKPT 0x6D.
+    floor = m33mu.get("stack_floor", {})
+    if name in floor.get("scenarios", ()):
+        secure = (secure + " WT_STACK_HWM=%d" % int(floor["min_free"])).strip()
+        blocks = tuple(blocks) + ("stack_floor",)
     return {"scenario": name, "alias": scenario if scenario != name else "",
-            "secure": row["secure"], "role": row["role"], "guests": pair,
+            "secure": secure, "role": row["role"], "guests": pair,
             "guest_flags": guest_flags, "end": end, "timeout": timeout,
             "quit_on_faults": quit_on_faults, "trace": row["trace"] or "",
             "engines": row["engines"], "engine": engine,
             "level3": row["level3"], "missing": missing,
-            "blocks": row["blocks"], "prebuild": row["prebuild"],
+            "blocks": blocks, "prebuild": row["prebuild"],
             "update": row["update"], "tamper": row["tamper"],
             "guest0_end": m33mu.get("guest_end", {}).get(pair[0], "idle"),
             "note": row["note"]}
@@ -894,6 +902,9 @@ def block_checks(ctx, block, end):
         return out
     if block == "no_faults":
         return [refute_re("no fault markers in boot log", FAULT_MARKERS)]
+    if block == "stack_floor":
+        return [refute_re("every Secure stack kept the port's free-byte floor",
+                          r'\[BKPT\] imm=0x6d')]
     if block == "lifecycle":
         return _lifecycle_checks(ctx, "guest0", k0, ctx.g0) + _lifecycle_checks(ctx, "guest1", k1, ctx.g1)
     if block == "storage_served":

@@ -27,6 +27,9 @@
 #include "wolftrust/boot.h"
 #include "wolftrust/platform.h"
 #include "wolftrust/arch/armv8m/core_regs.h"
+#if defined(WT_STACK_HWM) && (WT_STACK_HWM > 0)
+#include "wolftrust/sched/coroutine_internal.h"
+#endif
 
 #include <stddef.h>
 #include <stdint.h>
@@ -232,6 +235,9 @@ static void wt_reset_main(void)
     uint32_t msplim;
     uint32_t zeroed = 0u;
     size_t i;
+#if defined(WT_STACK_HWM) && (WT_STACK_HWM > 0)
+    uint32_t* paint;
+#endif
 
     for (i = 0u; i < sizeof(g_wt_images) / sizeof(g_wt_images[0]); i++) {
         wt_band_load(&g_wt_images[i]);
@@ -265,6 +271,12 @@ static void wt_reset_main(void)
         wt_platform_panic();
     }
 
+#if defined(WT_STACK_HWM) && (WT_STACK_HWM > 0)
+    /* Below MSP nothing is live yet; paint it for the stack floor check. */
+    for (paint = &_sstack; (uintptr_t)paint < (uintptr_t)msp; ++paint) {
+        *paint = WT_STACK_PAINT;
+    }
+#endif
 #if defined(WT_MSP_OVF_PROBE) && (WT_MSP_OVF_PROBE == 1)
     /* mspovfneg: push on the main stack until MSPLIM_S raises STKOF. */
     __asm__ volatile ("1: push {r0-r7}\n b 1b");

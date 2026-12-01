@@ -84,6 +84,7 @@ WT_KEYSTORE_NEG_PROBE ?= 0
 WT_PERIPH_SP_NEG_PROBE ?= 0
 WT_BAND_NEG_PROBE ?= 0
 WT_RESTART_NEG_PROBE ?= 0
+WT_STACK_HWM ?= 0
 WT_DEPUTY_NEG_PROBE ?= 0
 WT_HSM_PIN_NEG_PROBE ?= 0
 WT_LAUNCH_DEBUG ?= 0
@@ -282,6 +283,13 @@ SECURE_CFLAGS += -DWT_RESTART_NEG_PROBE=$(WT_RESTART_NEG_PROBE)
 endif
 ifeq ($(WT_DEPUTY_NEG_PROBE),1)
 SECURE_CFLAGS += -DWT_DEPUTY_NEG_PROBE=1
+endif
+# Test builds only: every Secure stack must keep this many bytes free.
+ifneq ($(filter-out 0,$(WT_STACK_HWM)),)
+ifneq ($(shell echo '$(WT_STACK_HWM)' | grep -Ex '[1-9][0-9]*'),$(WT_STACK_HWM))
+$(error WT_STACK_HWM='$(WT_STACK_HWM)' must be a byte count)
+endif
+SECURE_CFLAGS += -DWT_STACK_HWM=$(WT_STACK_HWM)
 endif
 # The vault's AES AEAD, and the one PSA AEAD of small and tiny (ccm there)
 WT_AEAD ?=
@@ -1941,6 +1949,7 @@ BUILD_MODE_LINES = \
 		'WT_PERIPH_SP_NEG_PROBE=$(WT_PERIPH_SP_NEG_PROBE)' \
 		'WT_BAND_NEG_PROBE=$(WT_BAND_NEG_PROBE)' \
 		'WT_RESTART_NEG_PROBE=$(WT_RESTART_NEG_PROBE)' \
+		'WT_STACK_HWM=$(WT_STACK_HWM)' \
 		'WT_DEPUTY_NEG_PROBE=$(WT_DEPUTY_NEG_PROBE)' \
 		'WT_HSM_PIN_NEG_PROBE=$(WT_HSM_PIN_NEG_PROBE)' \
 		'WT_LAUNCH_DEBUG=$(WT_LAUNCH_DEBUG)' \

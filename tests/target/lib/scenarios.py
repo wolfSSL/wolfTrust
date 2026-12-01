@@ -1595,7 +1595,7 @@ def faults_at_count(text, addr, lo=None, hi=None):
 
 
 def conf_totals(text):
-    flat = re.sub(r"guest1:.*$", "", text, flags=re.M).replace("\r", "").replace("\n", "")
+    flat = re.sub(r"(?:wolfTrust \S+ )?guest1:.*$", "", text, flags=re.M).replace("\r", "").replace("\n", "")
     out = {}
     for key in ("PASSED", "SKIPPED", "FAILED"):
         found = re.findall(r"TOTAL %s[ \t]*:[ \t]*([0-9]+)" % key, flat)

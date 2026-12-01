@@ -224,6 +224,23 @@ WT_PROFILE=tiny WT_SECURE_PSA=0|WT_ATTEST_KEY=hmac WT_VAULT_ECC=0 WT_NO_ECC=1
 WT_PROFILE=tiny WT_ENGINE=hsm|WT_ATTEST_KEY=ecc WT_VAULT_ECC=1 WT_NO_ECC=0
 WT_PROFILE=small WT_ATTEST_KEY=hmac WT_VAULT_ECC=0|WT_ATTEST_KEY=hmac WT_VAULT_ECC=0 WT_NO_ECC=0
 EOF
+# tiny builds out SP and guest restart; each flag still wins on its own.
+while IFS='|' read -r args want; do
+    # shellcheck disable=SC2086
+    got=$(cd "$root" && make -s --no-print-directory TARGET=stm32h563 $args \
+        print-profile 2>/dev/null)
+    case "$got" in
+    *" $want "*) st=0 ;;
+    *) st=1 ;;
+    esac
+    check $st "'$args' resolves $want"
+done <<'EOF'
+WT_PROFILE=tiny|WT_SP_RESTART=0 WT_GUEST_RESTART=0
+WT_PROFILE=tiny WT_SP_RESTART=1|WT_SP_RESTART=1 WT_GUEST_RESTART=0
+WT_PROFILE=tiny WT_ENGINE=hsm|WT_SP_RESTART=0 WT_GUEST_RESTART=0
+WT_PROFILE=small|WT_SP_RESTART=1 WT_GUEST_RESTART=1
+WT_PROFILE=extended|WT_SP_RESTART=1 WT_GUEST_RESTART=1
+EOF
 while IFS='|' read -r args want; do
     # shellcheck disable=SC2086
     if (cd "$root" && make -s --no-print-directory TARGET=stm32h563 $args \

@@ -17,7 +17,7 @@ a variable set explicitly still wins. No profile changes the isolation level.
 
 | `WT_PROFILE` | Secure PSA algorithm set | Flags it sets |
 | --- | --- | --- |
-| `tiny` | `tiny`: CCM, AES-CTR, SHA-256, HMAC and HKDF, no ECC in the PSA surface | `WT_ATTEST_KEY=hmac WT_VAULT_ECC=0` (native engine), so the image links no ECC |
+| `tiny` | `tiny`: CCM, AES-CTR, SHA-256, HMAC and HKDF, no ECC in the PSA surface | `WT_ATTEST_KEY=hmac WT_VAULT_ECC=0` (native engine), so the image links no ECC; `WT_SP_RESTART=0 WT_GUEST_RESTART=0` |
 | `small` | `small`: one AEAD (CCM), AES-CTR, P-256 ECDSA and ECDH, SHA-256, HMAC and HKDF | none |
 | `default` | `default`: GCM and CCM, CTR, P-256 ECDSA and ECDH, SHA-256, HMAC and HKDF | none |
 | `extended` | `extended`: `default` plus CBC, ECB, PBKDF2, TLS 1.2 PRF, SP 800-108, CCM* and deterministic ECDSA | `WT_MAX_GUESTS=2 WT_MANIFEST_RUNTIME_CHECK=1 WT_FWU=1 WT_SHA256_FAST=1` |
@@ -36,21 +36,21 @@ Costs are over the default image, built with Arm GNU 15.2.1 in
 `make size-report`: flash is `text + data`, and RAM is the Secure RAM the image
 reserves, partition stacks and bands included ([Footprint](Footprint.md#how-sizes-are-measured)).
 The default native image serves PSA Crypto from the Secure image and is
-94,343 bytes of flash and 47,344 bytes of RAM on the STM32H563, with wolfCrypt
+86,091 bytes of flash and 39,744 bytes of RAM on the STM32H563, with wolfCrypt
 built as portable C. The other rows are measured over the `WT_SECURE_PSA=0`
-image, 70,780 and 45,296 bytes on the STM32H563, and 70,304 and 45,280 bytes
+image, 62,560 and 37,696 bytes on the STM32H563, and 61,880 and 37,680 bytes
 on the STM32L562.
 [Footprint](Footprint.md) logs the sizes of every port and engine.
 
 | Option | Brings back | STM32H563 flash / RAM | STM32L562 flash / RAM | Enable |
 | --- | --- | ---: | ---: | --- |
-| [`WT_MAX_GUESTS=2`](#wt_max_guests-a-second-guest) | A second Non-secure image, the scheduling that shares the core between two, and an IPC message pool of 8 instead of 4 | +2,360 / +9,372 | +2,328 / +9,364 | `make WT_MAX_GUESTS=2 secure-image` |
-| [`WT_FWU=1`](#wt_fwu-psa-firmware-update) | The PSA Firmware Update service and its 4 KiB stack | +3,476 / +4,120 | +3,440 / +4,120 | `make WT_FWU=1 secure-image` |
-| [`WT_MANIFEST_RUNTIME_CHECK=1`](#wt_manifest_runtime_check-boot-time-manifest-check) | The boot-time manifest and port-binding validator | +3,188 / 0 | +3,124 / 0 | `make WT_MANIFEST_RUNTIME_CHECK=1 secure-image` |
+| [`WT_MAX_GUESTS=2`](#wt_max_guests-a-second-guest) | A second Non-secure image, the scheduling that shares the core between two, and 8 IPC transfers instead of 4 | +2,088 / +4,608 | +2,088 / +4,608 | `make WT_MAX_GUESTS=2 secure-image` |
+| [`WT_FWU=1`](#wt_fwu-psa-firmware-update) | The PSA Firmware Update service and its 4 KiB stack | +3,296 / +4,316 | +3,296 / +4,316 | `make WT_FWU=1 secure-image` |
+| [`WT_MANIFEST_RUNTIME_CHECK=1`](#wt_manifest_runtime_check-boot-time-manifest-check) | The boot-time manifest and port-binding validator, with the descriptive manifest it reads | +5,324 / +16 | +5,328 / +16 | `make WT_MANIFEST_RUNTIME_CHECK=1 secure-image` |
 | [`WT_SHA256_FAST=1`](#wt_sha256_fast-unrolled-sha-256) | The unrolled SHA-256 transform, faster hashing for boot and guest measurement | +416 / 0 | +384 / 0 | `make WT_SHA256_FAST=1 secure-image` |
-| [`WT_ENGINE=hsm`](#wt_enginehsm-the-wolfhsm-engine) | The wolfHSM server as the crypto engine | +28,388 / +38,672 | not supported | `make WT_ENGINE=hsm secure-image` |
-| [`WT_SECURE_PSA=0`](Crypto-Engines.md#psa-crypto-in-the-secure-image-wt_secure_psa1) | Removes PSA Crypto from the Secure image and runs wolfPSA in the guest again; saves 23,563 / 2,048 against the `default` algorithm set (35,289 / 3,072 against `extended`) | -23,563 / -2,048 | not measured | `make WT_SECURE_PSA=0 secure-image` |
-| `extended` add-ons | `WT_MAX_GUESTS=2 WT_MANIFEST_RUNTIME_CHECK=1 WT_FWU=1 WT_SHA256_FAST=1` together | +9,408 / +13,492 | +9,404 / +13,484 | `make WT_MAX_GUESTS=2 WT_MANIFEST_RUNTIME_CHECK=1 WT_FWU=1 WT_SHA256_FAST=1 secure-image` |
+| [`WT_ENGINE=hsm`](#wt_enginehsm-the-wolfhsm-engine) | The wolfHSM server as the crypto engine | +28,384 / +34,620 | not supported | `make WT_ENGINE=hsm secure-image` |
+| [`WT_SECURE_PSA=0`](Crypto-Engines.md#psa-crypto-in-the-secure-image-wt_secure_psa1) | Removes PSA Crypto from the Secure image and runs wolfPSA in the guest again; saves 23,531 / 2,048 against the `default` algorithm set (35,253 / 3,072 against `extended`) | -23,563 / -2,048 | not measured | `make WT_SECURE_PSA=0 secure-image` |
+| `extended` add-ons | `WT_MAX_GUESTS=2 WT_MANIFEST_RUNTIME_CHECK=1 WT_FWU=1 WT_SHA256_FAST=1` together | +11,480 / +8,944 | +11,512 / +8,936 | `make WT_MAX_GUESTS=2 WT_MANIFEST_RUNTIME_CHECK=1 WT_FWU=1 WT_SHA256_FAST=1 secure-image` |
 
 The RAM figures include every stack and band an option adds, the 4 KiB FWU
 stack for `WT_FWU=1` among them. The engine is a separate axis:
@@ -75,10 +75,10 @@ build `extended` only, because their checks assert both guests.
   also adds a second server tasklet and its 10 KiB stack. One guest keeps the
   restart policy, launch verification, the Secure tick and the Secure
   Partition scheduler.
-- Cost: STM32H563 native +2,360 bytes flash and +9,372 bytes RAM, wolfHSM
-  +2,776 and +19,868; STM32L562 native +2,328 and +9,364. Most of the RAM is
-  the IPC message pool, which holds 8 messages with two guests and 4 with one
-  (`WT_FFM_MAX_MESSAGES`).
+- Cost: STM32H563 native +2,088 bytes flash and +4,608 bytes RAM, wolfHSM
+  +2,536 and +15,148; STM32L562 native +2,088 and +4,608. Most of the RAM is
+  the SPM's IPC transfers, 8 with two guests and 4 with one, each a 1,024-byte
+  payload (`WT_SPM_TRANSFERS`).
 - Enable: `make WT_MAX_GUESTS=2 secure-image`
 - CI: the cross-compile job builds it alone and in the `extended` profile for
   every port and engine, and checks that `WT_MAX_GUESTS=3` stops the build. The M33MU `extended`
@@ -99,8 +99,8 @@ build `extended` only, because their checks assert both guests.
   exist and a connect to SID `0x1005` is refused like any unknown service.
   Anti-rollback enforcement at boot stays in every image.
   `WT_BOOTUPDATE_PROBE=1` needs `WT_FWU=1`.
-- Cost: STM32H563 native +3,476 bytes flash and +4,120 bytes RAM; STM32L562
-  native +3,440 and +4,120. The RAM is almost all the update partition's
+- Cost: STM32H563 native +3,296 bytes flash and +4,316 bytes RAM; STM32L562
+  native +3,296 and +4,316. The RAM is almost all the update partition's
   stack.
 - Enable: `make WT_FWU=1 secure-image`
 - CI: the cross-compile job builds it alone and in the `extended` profile for
@@ -119,11 +119,14 @@ build `extended` only, because their checks assert both guests.
   boot-time checks would reject fails the build, so the default image does
   not repeat them.
 - `1` links the boot-time validator back in: `wt_spm_init()` runs
-  `wt_manifest_validate()`, `wt_partitions_bind_manifest()` runs
-  `wt_partition_validate_port_binding()`, and the monitor runs
+  `wt_manifest_validate()`, and the monitor runs
+  `wt_partitions_check_manifest()` (it rebuilds each guest row from the
+  manifest, compares it with the generated row and runs
+  `wt_partition_validate_port_binding()`) and
   `wt_partition_validate_profile()` for each guest.
-- Cost: flash only, RAM does not change. STM32H563 native +3,188 bytes and
-  STM32L562 native +3,124 bytes.
+- Cost: STM32H563 native +5,324 bytes flash and +16 bytes RAM; STM32L562
+  native +5,328 and +16. About 1 KB of the flash is the descriptive manifest
+  the validator reads.
 - Enable: `make WT_MANIFEST_RUNTIME_CHECK=1 secure-image`
 - CI: the cross-compile job builds every port and engine with it and checks
   that only the opt-in image links `wt_manifest_validate`. The `manifestneg`
@@ -135,13 +138,12 @@ build `extended` only, because their checks assert both guests.
 
 - Default `0`, which builds wolfCrypt's looped SHA-256 transform
   (`USE_SLOW_SHA256`, or `WOLFSSL_ARMASM_SHA256_SMALL` with
-  `WT_WOLFCRYPT_ARMASM=1`), the counterpart of TF-M's
-  `MBEDTLS_SHA256_SMALLER` in its Medium crypto profile. `1` builds the fully
+  `WT_WOLFCRYPT_ARMASM=1`). `1` builds the fully
   unrolled transform, which hashes faster. Any other value stops the build.
 - SHA-256 runs at boot over each guest image (launch verification), in every
   attestation token and in the PSA hash service, so `1` shortens those paths;
   nothing else changes.
-- Cost: flash only, +416 bytes on the STM32H563 and +384 on the STM32L562
+- Cost: flash only, +384 bytes on the STM32H563 and the STM32L562
   with the default portable C build, or +1,472 bytes with
   `WT_WOLFCRYPT_ARMASM=1`.
 - Enable: `make WT_SHA256_FAST=1 secure-image`
@@ -154,8 +156,8 @@ build `extended` only, because their checks assert both guests.
 - Default `native`, which runs wolfCrypt directly behind `SERVICE_HSM`.
   `hsm` links the wolfHSM server instead, with server-keystore semantics and
   an external-HSM offload path. The FF-M surface does not change.
-- Cost: STM32H563 +28,388 bytes flash and +38,672 bytes RAM over the native
-  `WT_SECURE_PSA=0` image, including the wolfHSM server's 10 KiB crypto partition stack and
+- Cost: STM32H563 +28,384 bytes flash and +34,620 bytes RAM over the native
+  `WT_SECURE_PSA=0` image, including the wolfHSM server's 6 KiB crypto partition stack and
   24 KiB data band. Part of it is AES block decryption, which the wolfHSM server
   serves to clients and the native engine leaves out. The STM32L562 builds the native engine only; its 256 KiB of SRAM
   does not hold the wolfHSM bands.
@@ -242,6 +244,10 @@ resolved flags and `WT_NO_ECC`.
 | `BUILD_DIR` | Secure build output directory; default `build`. | Must be writable. |
 | `WT_LTO` | Enable Secure-image link-time optimization; default `1`. | Set to `0` for diagnostics or a non-LTO size comparison. The GNU Arm compiler must support `-flto=auto`. |
 | `WT_ENGINE` | Secure crypto engine: `native` (default) dispatches wolfCrypt directly behind the SERVICE_HSM door with explicitly vault-backed keys stored as `SENSITIVE` and `NONEXPORTABLE` NVM objects; `hsm` links the wolfHSM server as a key-management add-on (server-keystore semantics and an external-HSM offload path). Legacy `WT_ENGINE_HSM=0/1` maps onto the selector. | Both engines share the identical FF-M surface (5 veneers, SIDs, manifest, and L3 bands) and run every applicable CI scenario. Guest builds must use the same engine as the Secure image. See [Crypto Engines](Crypto-Engines.md). |
+| `WT_SP_RESTART` | Restart a faulted Secure Partition under its manifest restart policy; default `1`, `0` in `tiny`. `0` saves 740 bytes of flash and 4 of RAM. | With `0` the recovery code is built out and any partition fault fails the platform closed through `wt_platform_all_guests_faulted()`. |
+| `WT_GUEST_RESTART` | Restart a faulted Non-secure guest under its restart policy; default `1`, `0` in `tiny`. `0` saves 96 bytes of flash and 4 of RAM. | With `0` a faulted guest is quarantined as `FAULTED` and never relaunched. |
+| `WT_FFM_FORENSICS` | Build the SPM forensic words a debugger reads after a fault (gate rejections, keystore failures, the full first-fault record); default `0`. `1` adds 480 bytes of flash and 104 of RAM. | Diagnostics only. The fault count, first CFSR and SPM fault latch the scenarios read are always built. |
+| `WT_FFM_SP_DOORBELL`, `WT_FFM_SP_RHANDLE`, `WT_FFM_SP_SKIP` | Build the Secure Partition calls no shipped service makes: `psa_notify` and `psa_clear`, `psa_set_rhandle`, and `psa_skip`; each defaults to `1`. `0` builds the call out of the SP API and the SPM gate, which refuses it; all three save 96 bytes of flash. | `0` or `1`. A partition that calls a trimmed function fails to link. `WT_CONFORMANCE=1` needs all three, because the Arm suite calls them. |
 
 ## Core target configuration
 
@@ -249,6 +255,7 @@ resolved flags and `WT_NO_ECC`.
 | --- | --- | --- |
 | `WT_MAX_GUESTS` | Compiled guest contexts; default `1`, `2` adds guest-b (see [`WT_MAX_GUESTS`](#wt_max_guests-a-second-guest)). | Only `1` or `2`; any other value stops the build. The manifest keeps guest-b's domain declared either way. |
 | `WT_TIMESLICE_MS` | Guest scheduler interval in milliseconds; default `2`. | Must be nonzero and supported by the target timer. |
+| `WT_SPM_TRANSFERS` | IPC transfers the SPM holds for requests in flight, each a 1,024-byte payload with its vector sizes; default `4`, or `8` with two guests, `CONFIG_VNET=y` or `WT_CONFORMANCE=1`. A C define: set it with `WT_EXTRA_CFLAGS=-DWT_SPM_TRANSFERS=<n>U`. | At least `1`. A call that finds every transfer taken returns `PSA_ERROR_INSUFFICIENT_MEMORY`. Connections and closes take none. |
 | `WT_GUEST_HANDLER_SLICE_LIMIT` | Consecutive slice expiries a guest may spend in a Non-secure handler before it is restarted (Secure calls made from that handler count); default `50`. A C define, not a Make variable: set it with `WT_EXTRA_CFLAGS=-DWT_GUEST_HANDLER_SLICE_LIMIT=<n>`. | Must be 1 to `0xFFFFFFFF` (other values fail the build); size it above the longest legitimate guest interrupt handler. |
 | `WT_CO_STACK_SIZE` | Default fixed coroutine stack size in bytes, including each per-guest wolfHSM server tasklet in the hsm engine; default `10240` (measured: the deep M33MU workloads pass at 8K with PSPLIM overflow detection armed, so 10K carries at least 2K margin). With two guests, the hsm-only server slots total 20,480 stack bytes plus 512 guard bytes. Manifest-sized Secure Partition stacks use their declared sizes instead. | Size from measured stack high-water marks and keep at least the scheduler minimum. |
 | `WT_SHARED_UART` | Reference guest UART selection; default `3`. | Guest and Secure builds must use a consistent value. |
@@ -270,7 +277,7 @@ resolved flags and `WT_NO_ECC`.
 | `WT_VAULT_ECC` | Vault P-256 key operations; default `1`, `tiny` sets `0`. `0` returns `PSA_ERROR_NOT_SUPPORTED` for them. | `0` requires the native engine. Any other value stops the build. |
 | `WT_PSA_POOL_BYTES` | Make variable: size of the crypto partition's private wolfPSA pool, split evenly into one arena per guest; empty keeps 2,048 bytes per guest. | A smaller arena fails calls that hold more with `PSA_ERROR_INSUFFICIENT_MEMORY`; below 1,536 bytes per guest stops the build. A pool past the crypto partition's band fails the link. |
 | `WT_PSA_KEY_SLOTS`, `WT_PSA_OP_SLOTS` | Make variables: volatile keys and live operations the Secure PSA service tracks, split evenly across the guests; empty keeps `16` and `8`. | Fewer slots than guests, more than 256 operation slots, or a non-number stops the build. Each slot's state is allocated from `WT_PSA_POOL_BYTES`. |
-| `WT_WOLFCRYPT_SP_ASM` | Enable wolfCrypt SP Cortex-M assembly; default `0`, the portable C `sp_c32.c`, which is smaller. `1` trades flash for faster ECC and, on the native engine, raises the crypto partition stack to 9 KiB in every profile (from 5 KiB, or 6 KiB in `extended`) for its deeper P-256 verify. | `1` requires compatible Armv8-M assembly sources and toolchain. |
+| `WT_WOLFCRYPT_SP_ASM` | Enable wolfCrypt SP Cortex-M assembly; default `0`, the portable C `sp_c32.c`, which is smaller. `1` trades flash for faster ECC and raises the crypto partition stack to 9 KiB on either engine (from 5 KiB native, or 6 KiB in `extended` and with wolfHSM) for its deeper P-256 verify. | `1` requires compatible Armv8-M assembly sources and toolchain. |
 | `WT_AEAD` | AES-256 AEAD of the vault encrypt service and sealed storage, and the one PSA AEAD of the `tiny` and `small` Secure PSA profiles: `gcm` or `ccm`, both with a 12-byte nonce and 16-byte tag. Empty picks `ccm` for the `tiny` and `small` Secure PSA profiles, where the vault shares the one PSA AEAD, and `gcm` for every other build, `WT_SECURE_PSA=0` included. `default` and `extended` offer both through PSA either way. CCM carries no GHASH, so `small` is 1,440 bytes smaller with `ccm` than with `gcm` on the STM32H563. | Data sealed or encrypted under one setting does not open under the other, so changing it on a deployed device means re-provisioning its sealed store and re-encrypting vault data. Any other value stops the build. |
 | `WT_WOLFCRYPT_ARMASM` | Enable additional wolfCrypt Thumb-2 assembly; default `0`, portable C AES with small tables that touches every table line on each lookup. `1` trades flash for faster AES and SHA-256. | `1` requires a compatible GNU Arm toolchain and `WT_SECURE_PSA=0`: the Thumb-2 AES uses lookup tables and is not constant time, which wolfPSA refuses, and the vault seal key runs on it. [`WT_SHA256_FAST`](#wt_sha256_fast-unrolled-sha-256) picks the SHA-256 transform either way. |
 | `WT_WOLFCRYPT_STM32_HASH` | STM32 HASH acceleration selector; default `0`. | Must remain `0`: the Makefile rejects other values because wolfHSM SHA state is not compatible with the peripheral representation. |
@@ -289,6 +296,7 @@ resolved flags and `WT_NO_ECC`.
 | `WT_GUEST1_FLASH_SIZE` | Guest 1 flash window; default `0x00020000`. | Must contain the signed record's image size and use valid target alignment. |
 | `WT_L3_SPM_RAM_SIZE` | SPM-private RAM band size; default from the port's `memory_map.h` or `l3_layout.h` (`0x0004D000`). | Moves every level 3 band above it; the keystore bands, partition stacks and conformance window follow. |
 | `WT_SP_HSM_DATA_SIZE` | Crypto partition data band size; default from the port's `memory_map.h` or `l3_layout.h`: `0x00006000` for the wolfHSM engine (`0x00006800` with `CONFIG_TPM` or `CONFIG_PKCS11`, whose provider holds its own wolfHSM server context), `0x00000600` for native, and sized to the PSA pool when the native engine serves Secure PSA Crypto. | Must hold the engine's working set; the post-link layout check reports an overflow. |
+| `WT_STACK_HWM` | Test builds only: every Secure stack must keep this many bytes free; default `0` (off). Stacks are painted at boot and at each partition restart, and each return to the SPM checks the main stack and the coroutine just run; a stack under the floor ends the run on `BKPT 0x6D`, and `g_wt_stack_min_free` holds the fewest free bytes seen. | The target runner sets it from `m33mu.stack_floor` in `port.json` for the scenarios listed there. |
 | `WT_LD_RAM_CODE_BAND` | `1` links the NSC gateway and the flash program code into the RAM code band; default `0` (`1` for `TARGET=mimxrt700`). | The port's `memory_map.h` must define `WT_RAMFUNC_BASE` and `WT_RAMFUNC_SIZE`. |
 
 Every layout input is a Make variable that `mk/layout.mk` resolves once into
@@ -359,7 +367,7 @@ reference manifest sets it to numeric value `3`
 mask `1`, which is `WT_MANIFEST_FEATURE_IPC`. The Makefile
 invokes the generator with supported features `0x1`, the framework version,
 partition limit, and service limit read from `include/psa/client.h` and
-`include/wolftrust/ffm.h`, and the port's `WT_PLATFORM_*` capabilities, so an
+`include/wolftrust/spm_core.h`, and the port's `WT_PLATFORM_*` capabilities, so an
 unsupported manifest request fails generation.
 
 See [Building](Building.md) for command examples and [Security Model](Security-Model.md) for the runtime

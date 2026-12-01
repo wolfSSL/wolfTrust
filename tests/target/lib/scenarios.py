@@ -206,7 +206,7 @@ SCENARIOS = {
                    blocks=("psa_lifecycle", "attestneg")),
     # tiny with no ECC: the attestation partition restarts on a reset band,
     # reloads its HMAC key, and the guest verifies the COSE_Mac0 it issues.
-    "tinyattest": S(secure="WT_PROFILE=tiny WT_SECURE_PSA=1 WT_RESTART_NEG_PROBE=2", role="hwpsa",
+    "tinyattest": S(secure="WT_PROFILE=tiny WT_SP_RESTART=1 WT_SECURE_PSA=1 WT_RESTART_NEG_PROBE=2", role="hwpsa",
                     guest_flags=SP_PROBE_FLAGS, end="bkpt:0x7f", quit_on_faults=False,
                     engines=("native",), level3=True,
                     blocks=("psa_probe_lifecycle", "l3", "tinyattest")),
@@ -450,13 +450,21 @@ def resolve(port, scenario, engine="native"):
     if name in faults_by_design(port):
         quit_on_faults = False
     missing = [c for c in row["requires"] if c in caps_absent(port)]
+    secure = row["secure"]
+    blocks = row["blocks"]
+    # The port's stack floor: these scenarios build with the free bytes every
+    # Secure stack must keep, and a stack under it ends the run on BKPT 0x6D.
+    floor = m33mu.get("stack_floor", {})
+    if name in floor.get("scenarios", ()):
+        secure = (secure + " WT_STACK_HWM=%d" % int(floor["min_free"])).strip()
+        blocks = tuple(blocks) + ("stack_floor",)
     return {"scenario": name, "alias": scenario if scenario != name else "",
-            "secure": row["secure"], "role": row["role"], "guests": pair,
+            "secure": secure, "role": row["role"], "guests": pair,
             "guest_flags": guest_flags, "end": end, "timeout": timeout,
             "quit_on_faults": quit_on_faults, "trace": row["trace"] or "",
             "engines": row["engines"], "engine": engine,
             "level3": row["level3"], "missing": missing,
-            "blocks": row["blocks"], "prebuild": row["prebuild"],
+            "blocks": blocks, "prebuild": row["prebuild"],
             "update": row["update"], "tamper": row["tamper"],
             "guest0_end": m33mu.get("guest_end", {}).get(pair[0], "idle"),
             "note": row["note"]}
@@ -894,6 +902,9 @@ def block_checks(ctx, block, end):
         return out
     if block == "no_faults":
         return [refute_re("no fault markers in boot log", FAULT_MARKERS)]
+    if block == "stack_floor":
+        return [refute_re("every Secure stack kept the port's free-byte floor",
+                          r'\[BKPT\] imm=0x6d')]
     if block == "lifecycle":
         return _lifecycle_checks(ctx, "guest0", k0, ctx.g0) + _lifecycle_checks(ctx, "guest1", k1, ctx.g1)
     if block == "storage_served":
@@ -1595,7 +1606,7 @@ def faults_at_count(text, addr, lo=None, hi=None):
 
 
 def conf_totals(text):
-    flat = re.sub(r"guest1:.*$", "", text, flags=re.M).replace("\r", "").replace("\n", "")
+    flat = re.sub(r"(?:wolfTrust \S+ )?guest1:.*$", "", text, flags=re.M).replace("\r", "").replace("\n", "")
     out = {}
     for key in ("PASSED", "SKIPPED", "FAILED"):
         found = re.findall(r"TOTAL %s[ \t]*:[ \t]*([0-9]+)" % key, flat)

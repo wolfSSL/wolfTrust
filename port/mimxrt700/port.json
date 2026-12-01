@@ -13,12 +13,15 @@
   "build": {
     "engines": ["native", "hsm"],
     "attest_cose": 0,
+    "noncrypto_max": 43900,
+    "spm_max": 11200,
     "variants": ["conformance", "tpm", "pkcs11"],
     "vectors": "38040400"
   },
   "m33mu": {
     "arm": "rt700-m33mu",
     "smoke": ["positive", "guestisoneg", "crossdomain", "bothpsa", "confboot", "devcrypto"],
+    "stack_floor": {"min_free": 512, "scenarios": ["positive", "confboot", "devcrypto"]},
     "groups": [
       ["positive", "RT700 positive lifecycle (SAU guest windows)"],
       ["guestisoneg", "RT700 cross-guest store faults and is contained"],

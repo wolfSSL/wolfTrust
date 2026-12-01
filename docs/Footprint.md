@@ -25,8 +25,7 @@ RAM   = reserved Secure RAM: SPM .data + .bss, the SPM main stack, and every
 
 `arm-none-eabi-size` cannot give the RAM figure. The level 3 partition stacks
 and data bands are linker regions with no section in them, so `data + bss`
-leaves them out. `tools/secure_ram.py` reads them from the map. TF-M places its
-partition stacks inside its `.bss`, so its `data + bss` already counts them.
+leaves them out. `tools/secure_ram.py` reads them from the map.
 
 To reproduce a size, build the image and read it:
 
@@ -49,38 +48,47 @@ Measured 2026-11-30 on the `WT_SECURE_PSA=0` image, with wolfCrypt built as
 portable C (the default). The `extended` columns turn on the four add-ons the
 `extended` profile sets
 (`WT_MAX_GUESTS=2 WT_FWU=1 WT_MANIFEST_RUNTIME_CHECK=1 WT_SHA256_FAST=1`).
+The native default serves PSA Crypto from the Secure image (`WT_SECURE_PSA=1`)
+on every port but the STM32L562, whose default and the `WT_SECURE_PSA=0` rows
+run wolfPSA in the guest. The wolfHSM engine always runs it in the guest.
 
 | Port | Engine | Default flash | Default RAM | `extended` flash | `extended` RAM |
 | --- | --- | ---: | ---: | ---: | ---: |
-| STM32H563 | native | 70,780 | 45,296 | 80,188 | 58,788 |
-| STM32H563 | hsm | 99,168 | 83,968 | 108,988 | 107,956 |
-| MIMXRT700 | native | 71,052 | 49,692 | 80,512 | 63,180 |
-| MIMXRT700 | hsm | 99,436 | 88,360 | 109,348 | 112,348 |
-| MCX N947 | native | 69,556 | 45,492 | 79,024 | 58,980 |
-| MCX N947 | hsm | 97,908 | 84,160 | 107,828 | 108,148 |
-| STM32L562 | native | 70,304 | 45,280 | 79,708 | 58,764 |
+| STM32H563 | native | 62,560 | 37,696 | 74,040 | 46,640 |
+| STM32H563 | hsm | 90,944 | 72,316 | 102,840 | 91,800 |
+| MIMXRT700 | native | 62,564 | 42,092 | 74,164 | 51,032 |
+| MIMXRT700 | hsm | 90,952 | 76,708 | 102,968 | 96,192 |
+| MCX N947 | native | 61,132 | 37,892 | 72,676 | 46,832 |
+| MCX N947 | hsm | 89,520 | 72,508 | 101,448 | 91,992 |
+| STM32L562 | native | 61,880 | 37,680 | 73,392 | 46,616 |
 
 The MIMXRT700 RAM includes its 4 KiB RAM code band (the NSC gateway and the
-NOR program code). The STM32L562 port builds the native engine only.
+NOR program code). The STM32L562 builds the native engine only.
 Update this table and its date when a change moves an image size.
 
 ## Options that change the size
 
-Costs are over the native default on the STM32H563. Every option is off in
-the default.
+Costs are over the native `WT_SECURE_PSA=0` image on the STM32H563. Every
+option is off in the default.
 
 | Option | Adds | Flash / RAM | Speed |
 | --- | --- | ---: | --- |
-| `WT_MAX_GUESTS=2` | A second Non-secure guest, the scheduling between two, and an IPC message pool of 8 instead of 4 | +2,360 / +9,372 | Adds SAU, MPU and IRQ reprogramming on every guest switch |
-| `WT_FWU=1` | PSA Firmware Update and its 4 KiB stack | +3,476 / +4,120 | None |
-| `WT_MANIFEST_RUNTIME_CHECK=1` | The boot-time manifest and port-binding validator | +3,188 / 0 | Adds the validator run at boot |
-| `WT_SHA256_FAST=1` | The unrolled SHA-256 transform | +416 / 0 | Faster guest verification at boot, attestation and the PSA hash service |
-| `WT_WOLFCRYPT_SP_ASM=1 WT_WOLFCRYPT_ARMASM=1` | wolfCrypt's Cortex-M assembly for ECC, AES and SHA-256, and the 9 KiB native crypto stack its P-256 verify needs | +8,604 / +4,096 | Faster ECC, AES and SHA-256; the AES uses lookup tables and is not constant time |
-| `WT_ENGINE=hsm` | The wolfHSM server as the crypto engine, with its 10 KiB crypto stack and 24 KiB data band | +28,388 / +38,672 | Adds the wolfHSM request layer to each crypto call |
-| `extended` profile add-ons | The first four together | +9,408 / +13,492 | As above |
+| `WT_MAX_GUESTS=2` | A second Non-secure guest, the scheduling between two, and 8 IPC transfers instead of 4 | +2,088 / +4,608 | Adds SAU, MPU and IRQ reprogramming on every guest switch |
+| `WT_FWU=1` | PSA Firmware Update and its 4 KiB stack | +3,296 / +4,316 | None |
+| `WT_MANIFEST_RUNTIME_CHECK=1` | The boot-time manifest and port-binding validator, with the descriptive manifest it reads | +5,324 / +16 | Adds the validator run at boot |
+| `WT_SHA256_FAST=1` | The unrolled SHA-256 transform | +384 / 0 | Faster guest verification at boot, attestation and the PSA hash service |
+| `WT_WOLFCRYPT_SP_ASM=1 WT_WOLFCRYPT_ARMASM=1` | wolfCrypt's Cortex-M assembly for ECC, AES and SHA-256, and the 9 KiB crypto stack its P-256 verify needs | +8,544 / +4,096 | Faster ECC, AES and SHA-256; the AES uses lookup tables and is not constant time |
+| `WT_ENGINE=hsm` | The wolfHSM server as the crypto engine, with its 6 KiB crypto stack and 24 KiB data band | +28,384 / +34,620 | Adds the wolfHSM request layer to each crypto call |
+| `WT_FFM_FORENSICS=1` | The SPM forensic words a debugger reads after a fault | +480 / +104 | None |
+| `extended` profile add-ons | The first four together | +11,480 / +8,944 | As above |
 
-With the wolfHSM engine, `WT_MAX_GUESTS=2` costs +2,776 bytes of flash and
-+19,868 bytes of RAM, because each guest gets its own server stack.
+With the wolfHSM engine, `WT_MAX_GUESTS=2` costs +2,536 bytes of flash and
++15,148 bytes of RAM, because each guest gets its own server stack.
+
+Building out what an image does not need saves, on the same image:
+`WT_SP_RESTART=0` 740 bytes of flash, `WT_GUEST_RESTART=0` 96, and the three
+Secure Partition call trims (`WT_FFM_SP_DOORBELL=0 WT_FFM_SP_RHANDLE=0
+WT_FFM_SP_SKIP=0`) 96 together. See [Macros](Macros.md#build-selection).
 
 Each partition stack is sized from the high-water mark measured on M33MU
 across the positive, restart, recovery, update and Arm conformance scenarios
@@ -91,23 +99,32 @@ data band its sections outgrow fails the link. Each size is a macro in
 `port/common/armv8m/l3_layout.h` a port or build can override.
 
 Stack high-water marks on the STM32H563, read from M33MU RAM dumps filled
-with `0xA5` (2026-11-17). The native column is the `nativewire` scenario,
+with `0xA5` (2026-11-25 for SPM main and crypto, 2026-11-24 for the rest). The native column is the `nativewire` scenario,
 which runs the positive lifecycle and every native wire key op from the
 guest; the wolfHSM column is `positive` on the default profile and `bothpsa`
 on `extended`.
 
 | Stack | Size | Native, default | wolfHSM, default | wolfHSM, `extended` |
 | --- | ---: | ---: | ---: | ---: |
-| SPM main | 4,096 | 2,200 | 1,124 | 1,244 |
-| Crypto | 5,120 native, 10,240 wolfHSM | 4,416 | 7,608 | 7,676 |
+| SPM main | 3,072 | 2,264 | 1,056 | 1,244 |
+| Crypto | 6,144 | 4,728 | 4,820 | 4,820 |
 | Protected Storage | 3,072 | 1,880 | 1,880 | 1,880 |
 | Internal Trusted Storage | 3,072 | 1,880 | 1,880 | 1,880 |
-| Vault | 5,120 | 3,508 | 3,616 | 3,616 |
-| Attestation | 5,120 | 3,680 | 3,572 | 3,652 |
+| Vault | 5,120 | 3,644 | 3,640 | 3,628 |
+| Attestation | 5,120 | 3,680 | 3,696 | 3,776 |
 | Firmware Update | 4,096 | not built | not built | 1,872 |
 
-With `WT_WOLFCRYPT_SP_ASM=1` the native crypto stack peaks at 7,240 bytes in
-the P-256 verify, which is why that build reserves 9 KiB.
+Across 22 scenarios on both engines, the SPM main stack peaked at 2,296
+bytes (native `vaultrecover`) and the wolfHSM crypto stack at 4,856 bytes
+(`tpm`). The STM32L562 and MCX N947 pass `positive`, `restart`, `devcrypto`
+and `confboot` at these sizes on each engine they build.
+
+The Firmware Update stack peaks at 3,108 bytes in the native `extended`
+`fwustage` scenario, which stages an update candidate.
+
+With `WT_WOLFCRYPT_SP_ASM=1` the P-256 verify peaks at 7,552 bytes on the
+native crypto stack and 7,680 bytes under wolfHSM (`tpm`), which is why that
+build reserves 9 KiB on either engine.
 
 These options also add code but are not part of a production size budget:
 
@@ -136,7 +153,7 @@ image. It keeps Crypto, Internal Trusted Storage, Protected Storage
 and Initial Attestation at isolation level 3. `WT_ATTEST_COSE=0` removes
 Initial Attestation and wolfCOSE for a smaller image without that service;
 CI compile-checks it in the MIMXRT700 and MCX N947 builds, while every M33MU
-run and the TF-M comparison keep attestation.
+run and the size gates keep attestation.
 
 ## Fastest image
 
@@ -166,13 +183,13 @@ Flash is Secure plus application, in bytes; RAM is reserved Secure RAM.
 
 | Port | Engine | PSA flash | TPM 2.0 flash | PKCS#11 flash | PSA RAM | TPM 2.0 RAM | PKCS#11 RAM |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| STM32H563 | native | 130,063 | 140,044 (+7.7%) | 116,276 (-10.6%) | 47,344 | 83,184 | 98,544 |
-| STM32H563 | hsm | 177,152 | 180,164 (+1.7%) | 153,516 (-13.3%) | 83,968 | 123,904 | 139,264 |
-| MIMXRT700 | native | 130,303 | 140,284 (+7.7%) | 116,484 (-10.6%) | 51,740 | 87,580 | 102,940 |
-| MIMXRT700 | hsm | 177,324 | 180,400 (+1.7%) | 153,788 (-13.3%) | 88,360 | 128,296 | 143,656 |
-| MCX N947 | native | 128,807 | 138,788 (+7.7%) | 115,004 (-10.7%) | 47,540 | 83,380 | 98,740 |
-| MCX N947 | hsm | 175,796 | 178,904 (+1.8%) | 152,308 (-13.4%) | 84,160 | 124,096 | 139,456 |
-| STM32L562 | native | 135,368 | 139,536 (+3.1%) | 115,744 (-14.5%) | 45,280 | 83,168 | 98,528 |
+| STM32H563 | native | 121,811 | 131,636 (+8.1%) | 107,832 (-11.5%) | 39,744 | 75,780 | 91,140 |
+| STM32H563 | hsm | 168,896 | 171,756 (+1.7%) | 145,100 (-14.1%) | 72,316 | 112,448 | 127,808 |
+| MIMXRT700 | native | 121,815 | 131,612 (+8.0%) | 107,840 (-11.5%) | 44,140 | 80,176 | 95,536 |
+| MIMXRT700 | hsm | 168,840 | 171,728 (+1.7%) | 145,108 (-14.1%) | 76,708 | 116,840 | 132,200 |
+| MCX N947 | native | 120,351 | 130,180 (+8.2%) | 106,424 (-11.6%) | 39,940 | 75,976 | 91,336 |
+| MCX N947 | hsm | 167,408 | 170,296 (+1.7%) | 143,692 (-14.2%) | 72,508 | 112,640 | 128,000 |
+| STM32L562 | native | 126,944 | 130,960 (+3.2%) | 107,164 (-15.6%) | 37,680 | 75,764 | 91,124 |
 
 The PKCS#11 application is under 8 KB because its proxy links no PSA Crypto
 client. Both interfaces grow the Secure image by the provider (fwTPM or

@@ -402,7 +402,7 @@ A port is its own files and nothing else:
 
 | Path | Holds |
 | --- | --- |
-| `port/<soc>/port.json` | the registration: name, board, guide, CI label and image, engines and build variants, the M33MU tiers and guest pairs, the capabilities the port lacks (with reasons), the hardware qualification and opt-in sets |
+| `port/<soc>/port.json` | the registration: name, board, guide, CI label and image, engines and build variants, the non-crypto and SPM flash ceilings (`build.noncrypto_max`, `build.spm_max`), the Secure stack free-byte floor and the scenarios that check it (`m33mu.stack_floor`), the M33MU tiers and guest pairs, the capabilities the port lacks (with reasons), the hardware qualification and opt-in sets |
 | `port/<soc>/memory_map.h`, `<soc>_regs.h` | the flash, RAM, alias, sector, program unit, window and peripheral facts; `memory_map_check.h` refuses an inconsistent map at compile time |
 | `port/<soc>/platform_<soc>.c` | the hooks of `port/common/armv8m/platform_port.h` and the SAU and MPU tables |
 | `port/<soc>/flash_drv.c`, `rng_drv.c` | the two driver contracts above, plus any chip driver they wrap |
@@ -483,6 +483,11 @@ a `lock` step behind the typed acceptance, or refused outright by the port.
 - Run `tools/check-docs-no-internal-links.sh`; `docs/` is published to the
   wiki and must not reference internal ledgers or developer paths.
 - Cross-build the Secure image with warnings enabled.
+- Boot the port once with `WT_MANIFEST_RUNTIME_CHECK=1`. The default image
+  skips the boot isolation proofs, so this is what checks the port's
+  `wt_platform_sp_shared_regions` against the partition bands.
+- Give the port a `m33mu.stack_floor` in `port.json`; the main stack depth
+  depends on the port's own handlers.
 - On the current Armv8-M port, inspect `nm` output and confirm only the five
   FF-M veneers are Non-secure-callable.
 - On silicon, prove a Non-secure call reaches the Secure side (see the IDAU

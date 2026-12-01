@@ -64,21 +64,17 @@ int wt_boot_restore_attestation(void)
 }
 
 int wt_spm_sched_add(wt_ffm_runtime_t* runtime, int32_t partition_id,
-                     wt_spm_sp_entry_fn entry, void* arg)
+                     wt_spm_sp_entry_fn entry, void* arg,
+                     wt_spm_sp_restore_fn restore)
 {
     (void)runtime;
-    (void)partition_id;
     (void)entry;
     (void)arg;
     g_added++;
-    return WT_FFM_SUCCESS;
-}
-
-int wt_spm_sched_set_restore(int32_t partition_id,
-                             wt_spm_sp_restore_fn restore)
-{
-    g_restore_id = partition_id;
-    g_restore = restore;
+    if (restore != NULL) {
+        g_restore_id = partition_id;
+        g_restore = restore;
+    }
     return WT_FFM_SUCCESS;
 }
 
@@ -108,11 +104,9 @@ size_t wt_guest_measurement_count(void)
     return 0u;
 }
 
-const wt_guest_measurement_t* wt_guest_measurement_get(size_t index,
-                                                       const char** name)
+const wt_guest_measurement_t* wt_guest_measurement_get(size_t index)
 {
     (void)index;
-    (void)name;
     return NULL;
 }
 

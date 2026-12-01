@@ -32,11 +32,6 @@
 
 extern void wt_platform_panic(void);
 
-#define WT_CO_SP_OFFSET         0
-#define WT_CO_STACK_BASE_OFFSET 4
-#define WT_CO_UNPRIV_OFFSET     40
-#define WT_CO_EXCRET_OFFSET     44
-
 WT_STATIC_ASSERT(offsetof(struct wt_co, sp) == WT_CO_SP_OFFSET,
                "struct wt_co: sp must be at offset 0");
 WT_STATIC_ASSERT(offsetof(struct wt_co, stack_base) == WT_CO_STACK_BASE_OFFSET,
@@ -225,6 +220,49 @@ static void wt_co_check_seal_out(const struct wt_co *co)
     wt_arch_sp_redirect_to_panic_trap(frame);
 }
 
+#if defined(WT_STACK_HWM) && (WT_STACK_HWM > 0)
+/* The fewest free bytes any Secure stack has kept; SWD reads it on silicon. */
+volatile uint32_t g_wt_stack_min_free __attribute__((used)) = 0xFFFFFFFFu;
+
+static uint32_t wt_stack_free(const uint32_t *word, const uint32_t *limit)
+{
+    const uint32_t *start = word;
+
+    while (word < limit && *word == WT_STACK_PAINT) {
+        word++;
+    }
+    return (uint32_t)((uintptr_t)word - (uintptr_t)start);
+}
+
+/* Each return to the SPM reads the main stack and the coroutine just run; a
+ * stack under the WT_STACK_HWM free-byte floor ends the run on BKPT 0x6D. */
+static void wt_co_stack_floor(const struct wt_co *co)
+{
+    extern uint32_t _sstack;
+    extern uint32_t _estack;
+    const uint32_t *base;
+    uint32_t free_bytes;
+    uint32_t co_free;
+
+    free_bytes = wt_stack_free(&_sstack, &_estack);
+    if (co != NULL && co->stack_base != NULL) {
+        base = (const uint32_t *)(const void *)co->stack_base;
+        co_free = wt_stack_free(base + 1,
+                                base + co->stack_size / sizeof(uint32_t));
+        if (co_free < free_bytes) {
+            free_bytes = co_free;
+        }
+    }
+    if (free_bytes < g_wt_stack_min_free) {
+        g_wt_stack_min_free = free_bytes;
+    }
+    if (free_bytes < (uint32_t)WT_STACK_HWM) {
+        __asm volatile("bkpt #0x6D");
+        wt_platform_panic();
+    }
+}
+#endif
+
 /* When the target carries a Secure Partition domain, narrow the MPU to it
  * for the coroutine's run and reinstate the SPM whitelist once control is
  * back on the bootstrap stack. The thread-domain variant keeps PRIVDEFENA
@@ -257,6 +295,9 @@ void wt_co_arch_enter(struct wt_co *to)
     if (domain != NULL) {
         wt_arch_restore_spm_domain();
     }
+#if defined(WT_STACK_HWM) && (WT_STACK_HWM > 0)
+    wt_co_stack_floor(to);
+#endif
 }
 
 void wt_co_arch_leave(void)
@@ -335,8 +376,8 @@ void PendSV_Handler(void)
         "ldr    r1, =g_wt_co_current                            \n"
         "ldr    r2, [r1]                                        \n"
         "cbz    r2, 5f                                          \n"
-        "str    r0, [r2, #" "0" "]                              \n"
-        "str    lr, [r2, #" "44" "]                             \n"
+        "str    r0, [r2, #" WT_CO_STR(WT_CO_SP_OFFSET) "]\n"
+        "str    lr, [r2, #" WT_CO_STR(WT_CO_EXCRET_OFFSET) "]\n"
         "b      2f                                              \n"
 
         /* Entering from bootstrap: preserve bootstrap R4-R11 on MSP. */
@@ -345,7 +386,7 @@ void PendSV_Handler(void)
         "ldr    r0, =g_wt_co_bootstrap                          \n"
         "mov    r1, sp                                          \n"
         "str    r1, [r0, #0]                                    \n"
-        "str    lr, [r0, #" "44" "]                             \n"
+        "str    lr, [r0, #" WT_CO_STR(WT_CO_EXCRET_OFFSET) "]\n"
 
         "2:                                                     \n"
         "ldr    r0, =g_wt_co_pendsv_target                      \n"
@@ -355,10 +396,10 @@ void PendSV_Handler(void)
         /* Restore the target tasklet frame and return using PSP_S. A
          * Secure Partition coroutine (unprivileged flag set) returns to
          * Thread mode with CONTROL.nPRIV=1; plain tasklets keep nPRIV=0. */
-        "ldr    r0, [r2, #" "0" "]                              \n"
+        "ldr    r0, [r2, #" WT_CO_STR(WT_CO_SP_OFFSET) "]\n"
         "ldmia  r0!, {r4-r11}                                   \n"
         "msr    psp, r0                                         \n"
-        "ldr    r3, [r2, #" "4" "]                              \n"
+        "ldr    r3, [r2, #" WT_CO_STR(WT_CO_STACK_BASE_OFFSET) "]\n"
         /* Reserve a 32-byte software-save band (plus the canary word and
          * 8-byte alignment) above stack_base. The save path's
          * "stmdb r0!, {r4-r11}" writes 32 bytes below PSP through r0, and
@@ -367,7 +408,7 @@ void PendSV_Handler(void)
          * stack instead of underflowing into the adjacent partition. */
         "adds   r3, r3, #40                                     \n"
         "msr    psplim, r3                                      \n"
-        "ldrb   r3, [r2, #" "40" "]                             \n"
+        "ldrb   r3, [r2, #" WT_CO_STR(WT_CO_UNPRIV_OFFSET) "]\n"
         "mrs    r1, control                                     \n"
         "bic    r1, r1, #1                                      \n"
         "orr    r1, r1, r3                                      \n"
@@ -375,7 +416,7 @@ void PendSV_Handler(void)
         "isb                                                    \n"
         "ldr    r0, =g_wt_co_current                            \n"
         "str    r2, [r0]                                        \n"
-        "ldr    lr, [r2, #" "44" "]                             \n"
+        "ldr    lr, [r2, #" WT_CO_STR(WT_CO_EXCRET_OFFSET) "]\n"
         "bx     lr                                              \n"
 
         /* Resume bootstrap on MSP_S, always privileged. */
@@ -383,7 +424,7 @@ void PendSV_Handler(void)
         "ldr    r0, =g_wt_co_current                            \n"
         "ldr    r1, =g_wt_co_bootstrap                          \n"
         "str    r1, [r0]                                        \n"
-        "ldr    lr, [r1, #" "44" "]                             \n"
+        "ldr    lr, [r1, #" WT_CO_STR(WT_CO_EXCRET_OFFSET) "]\n"
         "movs   r0, #0                                          \n"
         "msr    psplim, r0                                      \n"
         "mrs    r1, control                                     \n"

@@ -10,6 +10,10 @@ WT_MANIFEST_RUNTIME_CHECK ?= 1
 WT_FWU ?= 1
 WT_SHA256_FAST ?= 1
 endif
+ifeq ($(WT_PROFILE),tiny)
+WT_SP_RESTART ?= 0
+WT_GUEST_RESTART ?= 0
+endif
 # tiny carries no ECC: an HMAC attestation key and no vault P-256 key
 # operations. The wolfHSM engine keeps both, its server signs with ECC.
 ifeq ($(WT_PROFILE)/$(filter hsm,$(WT_ENGINE))$(filter 1,$(WT_ENGINE_HSM)),tiny/)

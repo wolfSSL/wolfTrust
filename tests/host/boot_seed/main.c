@@ -48,12 +48,7 @@ int wt_hsm_rollback_enforce(uint32_t image_version)
 }
 int wt_hsm_attest_bootstrap(void) { return WH_ERROR_OK; }
 int wt_ffm_boot_start_sched(void) { return WT_FFM_SUCCESS; }
-wt_ffm_runtime_t* wt_ffm_boot_runtime_mut(void) { return NULL; }
-void wt_ffm_set_lifecycle(wt_ffm_runtime_t* runtime, uint32_t lifecycle)
-{
-    (void)runtime;
-    (void)lifecycle;
-}
+wt_spm_core_t g_wt_spm;
 
 void wt_platform_panic(void)
 {

@@ -26,8 +26,9 @@
 #include <stdint.h>
 #include <string.h>
 
-/* Static coroutine table; slot 0 is reserved for the implicit bootstrap. */
-static struct wt_co g_co_table[WT_CO_MAX - 1u];
+/* Static coroutine table; slot 0 is reserved for the implicit bootstrap.
+ * One entry at least, so an image with no partitions still declares it. */
+static struct wt_co g_co_table[(WT_CO_MAX > 1u) ? (WT_CO_MAX - 1u) : 1u];
 
 /* Implicit bootstrap (monitor) context. */
 struct wt_co g_wt_co_bootstrap;

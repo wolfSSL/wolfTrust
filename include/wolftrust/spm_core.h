@@ -116,8 +116,8 @@ typedef struct wt_spm_xfer {
     uint16_t len[WT_SPM_VECS];
     uint16_t pos[WT_SPM_VECS];
     uint16_t off[WT_SPM_VECS];
-    uint8_t used;
     uint8_t buf[WT_SPM_TRANSFER_BYTES];
+    uint8_t used;
 } wt_spm_xfer_t;
 
 /* wt_spm_slot_t msg: where the slot's message is. */

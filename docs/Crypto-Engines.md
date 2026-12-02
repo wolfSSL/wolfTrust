@@ -327,7 +327,9 @@ metadata size widened first.
   never leaves a sealed object without its replay counter.
 - The vault counter table records that the rollback floors exist. A locked
   device whose store cannot record that refuses to launch its guests, so a
-  lost floor table is never taken for a first boot.
+  lost floor table is never taken for a first boot. The wolfHSM store keeps
+  no such record: on it, a lost floor table reads as a first boot and the
+  floors start again from the running versions.
 - A power cut leaves either the state before the operation or the state after
   it. A slot torn by the cut is dropped by the next write, which first
   compacts.

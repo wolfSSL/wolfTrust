@@ -20,11 +20,11 @@
 
 /* Gated wolfHSM vault backing (WT-FFM-0044/0045/0047): PSA storage objects
  * live as wolfHSM NVM objects keyed by the SPM-stamped owner identity plus
- * the caller's 64-bit uid, recorded in the object label. Only the *Checked
- * NVM entry points are used so the immutable-object flags are enforced by
- * the vault, not by caller convention. Ops run to completion on the single
- * cooperative core without yielding, matching the per-guest HSM server
- * tasklets' serialisation of the shared NVM context. */
+ * the caller's 64-bit uid, recorded in the object label. Writes go through
+ * the *Checked entry points, or check the flags open read just before, so
+ * the vault enforces the immutable-object flags. Ops run to completion on
+ * the single cooperative core without yielding, matching the per-guest HSM
+ * server tasklets' serialisation of the shared NVM context. */
 
 #include "wolftrust/services/vault_service.h"
 #include "wolftrust/services/hsm.h"

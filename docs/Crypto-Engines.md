@@ -260,9 +260,10 @@ behind wolfHSM's `whNvmCb` interface: the vault, Internal Trusted Storage,
 Protected Storage, the firmware-update staging metadata, the anti-rollback
 version floors, and the native engine's vault key objects. The access policy
 (`NONMODIFIABLE`, `NONDESTROYABLE`, `NONEXPORTABLE`, `TRUSTED`) is enforced
-in both: by wolfHSM's `wh_nvm.c` over the wolfHSM store, and by
-`include/wolftrust/vault_store.h` over the native store, which links no
-`wh_nvm.c` layer.
+in both: by wolfHSM's `wh_nvm.c` over the wolfHSM store, and over the
+native store, which links no `wh_nvm.c` layer, by the checked calls in
+`include/wolftrust/vault_store.h` and by the vault's storage writes, which
+check the flags of the object they just looked up.
 
 `WT_NVM_STORE` selects the store under that API:
 

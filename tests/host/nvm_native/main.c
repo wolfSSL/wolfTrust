@@ -853,6 +853,7 @@ static void test_pair(void)
     int rc = WH_ERROR_ABORTED;
     int ok = 1;
     int cuts = 0;
+    int fired;
     char what[96];
 
     for (k = 1; k < 200 && rc != WH_ERROR_OK; k++) {
@@ -877,41 +878,51 @@ static void test_pair(void)
                    "steps", cuts);
     check(ok && rc == WH_ERROR_OK && cuts > 4, what);
 
-    rc = WH_ERROR_ABORTED;
     ok = 1;
     cuts = 0;
-    for (k = 1; k < 200 && rc != WH_ERROR_OK; k++) {
+    fired = 1;
+    for (k = 1; k < 200 && fired; k++) {
         seed(&before);
+        after = before;
+        pair_after(&after);
         g_lie_left = k;
         rc = op_pair();
+        fired = (g_lie_left == 0);
         g_lie_left = -1;
         if (rc != WH_ERROR_OK && (g_nvs.torn != 0u ||
                 !model_matches(&before) || store_open() != WH_ERROR_OK ||
                 !model_matches(&before))) {
             ok = 0;
-            break;
+        }
+        if (rc == WH_ERROR_OK && (!model_matches(&after) ||
+                store_open() != WH_ERROR_OK || !model_matches(&after))) {
+            ok = 0;
         }
         cuts++;
     }
     (void)snprintf(what, sizeof(what),
-                   "pair: a failed step at each of %d is compacted away now",
-                   cuts - 1);
-    check(ok && rc == WH_ERROR_OK && cuts > 4, what);
+                   "pair: a failed step at each of %d is compacted away now, "
+                   "a landed commit kept", cuts - 1);
+    check(ok && !fired && cuts > 4, what);
 
-    rc = WH_ERROR_ABORTED;
     ok = 1;
-    for (k = 1; k < 200 && rc != WH_ERROR_OK; k++) {
+    fired = 1;
+    for (k = 1; k < 200 && fired; k++) {
         seed(&before);
         g_lie_left = k;
         rc = op_add_new();
+        fired = (g_lie_left == 0);
         g_lie_left = -1;
-        if (rc != WH_ERROR_OK && (store_open() != WH_ERROR_OK ||
-                !model_matches(&before))) {
+        if (store_open() != WH_ERROR_OK ||
+                (rc == WH_ERROR_OK) != (wh_Nvm_GetMetadata(&g_nvm, 3u,
+                                                           NULL) ==
+                                        WH_ERROR_OK) ||
+                (rc != WH_ERROR_OK && !model_matches(&before))) {
             ok = 0;
         }
     }
-    check(ok && rc == WH_ERROR_OK,
-          "a single-slot commit that reported failure never becomes visible");
+    check(ok && !fired, "a single-slot commit that reported failure never "
+          "becomes visible, and one reported done always does");
 
     ok = 1;
     cuts = 0;

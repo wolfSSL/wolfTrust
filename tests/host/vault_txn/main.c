@@ -314,10 +314,12 @@ static void sweep(const txn_t* t, int rebind, int lie)
     int k;
     int ok = 1;
     int steps = 0;
+    int fired = 1;
     psa_status_t st = PSA_ERROR_STORAGE_FAILURE;
     char what[128];
 
-    for (k = 1; k < 400 && st != PSA_SUCCESS && ok; k++) {
+    /* Done only when a run succeeds with no fault left to inject. */
+    for (k = 1; k < 400 && (st != PSA_SUCCESS || fired) && ok; k++) {
         if (seed(rebind) != 0) {
             ok = 0;
             break;
@@ -330,6 +332,7 @@ static void sweep(const txn_t* t, int rebind, int lie)
             g_dead = 0;
         }
         st = t->run();
+        fired = (lie != 0) ? (g_lie_left == 0) : (g_ops_left == 0);
         g_ops_left = -1;
         g_lie_left = -1;
         g_dead = 0;
@@ -356,7 +359,7 @@ static void sweep(const txn_t* t, int rebind, int lie)
                    "%d steps, no counter reused", t->name,
                    rebind ? "after a rebind" : "warm",
                    lie ? "failed program" : "power cut", steps);
-    check(ok && st == PSA_SUCCESS && steps > 3, what);
+    check(ok && st == PSA_SUCCESS && !fired && steps > 3, what);
 }
 
 static void test_transactions(void)

@@ -240,7 +240,7 @@ jobs:
               done
             done
           done
-          for target in $(python3 tests/target/lib/scenario_matrix.py --list-ports); do
+          for target in $WT_CI_PORT; do
             make TARGET=$target WT_NVM_STORE=wolfhsm secure-image \
               TOOLPREFIX=arm-none-eabi- BUILD_DIR=build_addon_${target}_nvm_wolfhsm
           done

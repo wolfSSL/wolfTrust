@@ -82,7 +82,7 @@ option is off in the default.
 | `WT_FFM_FORENSICS=1` | The SPM and store forensic words a debugger reads after a fault | +768 / +120 | None |
 | `extended` profile add-ons | The first four together | +11,416 / +8,940 | As above |
 
-With the wolfHSM engine, `WT_MAX_GUESTS=2` costs +2,536 bytes of flash and
+With the wolfHSM engine, `WT_MAX_GUESTS=2` costs +2,568 bytes of flash and
 +15,148 bytes of RAM, because each guest gets its own server stack.
 
 Building out what an image does not need saves, on the same image:

@@ -98,8 +98,10 @@ banks) of 8 KiB sectors and 16-byte ECC phrases.
 | Guest 1 (`0x40000`, bank 1) | `0x00100000` | `0x10100000` |
 | wolfBoot update partition (`0x40000`) | `0x00180000` | `0x10180000` |
 | wolfBoot swap sector (`0x2000`) | `0x001C0000` | `0x101C0000` |
-| wolfHSM NVM store (two mirrored sectors) | `0x001E0000` | `0x101E0000` |
+| NVM store (two mirrored sectors) | `0x001E0000` | `0x101E0000` |
 | Conformance NVM store (one sector) | `0x001E4000` | `0x101E4000` |
+
+A port built with `WT_ATTEST_COSE=0` reads no life cycle from wolfBoot, so its native store never reformats flash it cannot read and the Secure image stops at boot instead. Erase the NVM store before first booting an image whose store format differs from what the flash holds; see [Crypto Engines](Crypto-Engines.md#nvm-object-store).
 
 | RAM region | Address |
 | --- | ---: |

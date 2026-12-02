@@ -97,8 +97,10 @@ XSPI0 octal NOR is aliased at `0x28000000` (Non-secure) and `0x38000000`
 | Guest 0 (`0x80000`) | `0x28080000` | `0x38080000` |
 | Guest 1 (`0x40000`) | `0x28100000` | `0x38100000` |
 | wolfBoot update partition (`0x40000`) | `0x28180000` | `0x38180000` |
-| wolfHSM NVM store | `0x281E0000` | `0x381E0000` |
+| NVM store | `0x281E0000` | `0x381E0000` |
 | Conformance NVM store | `0x281E8000` | `0x381E8000` |
+
+A port built with `WT_ATTEST_COSE=0` reads no life cycle from wolfBoot, so its native store never reformats flash it cannot read and the Secure image stops at boot instead. Erase the NVM store before first booting an image whose store format differs from what the flash holds; see [Crypto Engines](Crypto-Engines.md#nvm-object-store).
 
 | RAM region | Address |
 | --- | ---: |
@@ -293,7 +295,7 @@ The full chain build and flash performs:
 6. flash wolfBoot at `0x28000000`, the signed Secure image at `0x28040000`, and
    the guests at `0x28080000` and `0x28100000`, each with the core parked by a
    hardware reset;
-7. erase the wolfHSM NVM store so the run starts from a fresh vault;
+7. erase the NVM store so the run starts from a fresh vault;
 8. reset the board, read every image back through XIP, and check both guests'
    markers.
 
@@ -776,7 +778,7 @@ checks:
   the Secure image launched the Non-secure guest before assuming a veneer fault.
 - If a guest is quarantined before it ever runs while its image and pinned
   digest match, suspect persisted vault state such as a guest rollback floor:
-  erase the wolfHSM NVM store and boot again.
+  erase the NVM store and boot again.
 - A running wolfTrust sets `AIRCR.SYSRESETREQS`, so a debugger's software reset
   is ignored and a "reset halt" can leave the core running under the Secure MPU,
   where the flash algorithm faults. Park the core with the probe's hardware

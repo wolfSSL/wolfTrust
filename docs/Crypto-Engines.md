@@ -282,12 +282,16 @@ The two stores use different on-flash formats, and neither reads the other's.
 When the native store finds flash it cannot read (another format, or a
 damaged newest copy), it reformats only while the boot lifecycle still allows
 provisioning. A SECURED device refuses the store and fails closed instead of
-erasing its objects and rollback floors. The wolfHSM store has no such gate:
+erasing its objects and rollback floors. A port built with `WT_ATTEST_COSE=0`
+(the MCX N947 and i.MX RT700 defaults) reads no life cycle from wolfBoot, so
+its store never reformats: erase the store sectors before first booting an
+image whose store format differs from what the flash holds. The wolfHSM store has no such gate:
 wolfHSM reinitializes flash it cannot read in any lifecycle, so a SECURED
 device must never be moved to it. On the native store, a SECURED
 device whose seal key or counter table cannot be used keeps its Secure
-services up, refuses sealed writes and reads, and launches no guest, so the
-failure stays observable instead of becoming a reset loop. Choose the engine
+services up and launches no guest, so the failure stays observable instead
+of becoming a reset loop. A missing seal key refuses sealed writes and reads;
+a missing or unreadable counter table fails every ITS and PS read and write. Choose the engine
 and the store at provisioning time and keep them for the device's life.
 
 The Initial Attestation Key is not shared either. The hsm engine keeps the IAK

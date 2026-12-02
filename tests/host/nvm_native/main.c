@@ -356,10 +356,26 @@ static void test_basic(void)
     check(fill == WT_NVS_SLOTS + 1u &&
           put(100u, 4u, 0x11u) == WH_ERROR_NOSPACE,
           "a full directory reports NOSPACE");
-    check(put(200u, 3000u, 0x22u) == WH_ERROR_NOSPACE ||
-          put(200u, 3000u, 0x22u) == WH_ERROR_BADARGS,
-          "an oversized object is refused");
     check(g_misaligned == 0, "every program is whole units");
+}
+
+/* With directory slots free, only the data area can refuse an object. */
+static void test_data_full(void)
+{
+    static uint8_t big[SECTOR];
+    uint32_t avail = 0u;
+    whNvmId objs = 0u;
+
+    sim_reset();
+    (void)memset(big, 0x22, sizeof(big));
+    check(store_open() == WH_ERROR_OK &&
+          wh_Nvm_GetAvailable(&g_nvm, &avail, &objs, NULL, NULL) ==
+              WH_ERROR_OK && objs > 1u && avail + 1u < sizeof(big),
+          "an empty store has free slots and a data area under a sector");
+    check(add(200u, 0u, big, (whNvmSize)(avail + 1u)) == WH_ERROR_NOSPACE,
+          "an object one byte past the data area is refused");
+    check(add(201u, 0u, big, (whNvmSize)avail) == WH_ERROR_OK,
+          "an object that fills the data area exactly fits");
 }
 
 static void test_policy(void)
@@ -1120,6 +1136,7 @@ static void test_provisional(void)
 int main(void)
 {
     test_basic();
+    test_data_full();
     test_policy();
     test_corruption();
     test_final_commit_damage();

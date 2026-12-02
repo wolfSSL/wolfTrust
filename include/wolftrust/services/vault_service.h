@@ -283,8 +283,11 @@ void wt_vault_service_set_transport(wt_spm_transport_fn fn);
  * (the crypto partition) and the store backend behind it. Zero (the
  * default) closes the door; NULL restores the fail-closed backend. */
 void wt_vault_service_set_keystore_client(int32_t partition_id);
-void wt_vault_service_set_nvm_backend(const wt_vault_nvm_backend_t* backend);
+#if defined(WT_ENGINE_NATIVE)
 void wt_vault_service_set_keystore(const wt_vault_keystore_t* keystore);
+#else
+void wt_vault_service_set_nvm_backend(const wt_vault_nvm_backend_t* backend);
+#endif
 
 /* SERVICE_VAULT's dispatch loop: wait, get, service one message, reply.
  * Architecture-neutral so the same code is host-tested through a real

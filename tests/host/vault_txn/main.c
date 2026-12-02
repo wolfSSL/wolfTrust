@@ -489,14 +489,44 @@ static void test_counter_limit(void)
           g_reuse == 0, "a table near the counter limit refuses new seals");
 }
 
+/* A floor table the store cannot read is not taken for a missing one. */
+static void test_floors_mark(void)
+{
+    whNvmMetadata meta;
+    uint8_t floors[16];
+    int failed;
+
+    (void)memset(&meta, 0, sizeof(meta));
+    (void)memset(floors, 0, sizeof(floors));
+    meta.id = WT_HSM_ROLLBACK_TABLE_ID;
+    meta.access = WH_NVM_ACCESS_ANY;
+    check(seed(0) == 0 && wt_nvs_add_object(&g_nvs, &meta, sizeof(floors),
+                                            floors) == WH_ERROR_OK,
+          "a floor table is stored");
+    g_dead = 1;
+    failed = wt_hsm_vault_floors_mark();
+    g_dead = 0;
+    check(failed == -1 && boot() == 0 &&
+              wt_hsm_vault_floors_provisioned() == 0,
+          "an unreadable floor table is an error, not an absent one");
+    check(wt_hsm_vault_floors_mark() == 0 &&
+              wt_hsm_vault_floors_provisioned() == 1,
+          "a readable floor table is recorded");
+}
+
 int main(void)
 {
+#if defined(VAULT_TXN_LIMIT_ONLY)
+    test_counter_limit();
+#else
     test_transactions();
     test_counter_ranges();
     test_key_table_pair();
     test_first_boot_cut();
     test_write_once();
     test_counter_limit();
+    test_floors_mark();
+#endif
     if (g_failures != 0) {
         (void)printf("FAIL: vault_txn (%d)\n", g_failures);
         return EXIT_FAILURE;

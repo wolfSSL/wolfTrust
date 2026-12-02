@@ -57,16 +57,18 @@
 #define WT_HSM_VAULT_ID_BASE  0x0100U
 #define WT_HSM_VAULT_ID_COUNT 32U
 
-#define WT_HSM_VAULT_LABEL_MAGIC 0x31565457UL /* "WTV1" little-endian */
+/* Labels and the table hold words in the core's byte order: the store never
+ * leaves the device, and each magic spells its name on a little-endian core. */
+#define WT_HSM_VAULT_LABEL_MAGIC 0x31565457UL /* "WTV1" */
 #if defined(WT_NVM_STORE_NATIVE)
-#define WT_HSM_VAULT_TABLE_MAGIC 0x32565457UL /* "WTV2" little-endian */
+#define WT_HSM_VAULT_TABLE_MAGIC 0x32565457UL /* "WTV2" */
 #ifndef WT_VAULT_COUNTER_RANGE
 #define WT_VAULT_COUNTER_RANGE   8U
 #endif
 WT_STATIC_ASSERT(WT_VAULT_COUNTER_RANGE >= 1U,
                  "a pair must cover the counter it seals under");
 #else
-#define WT_HSM_VAULT_TABLE_MAGIC 0x43565457UL /* "WTVC" little-endian */
+#define WT_HSM_VAULT_TABLE_MAGIC 0x43565457UL /* "WTVC" */
 #endif
 #define WT_HSM_VAULT_STAGE_ID    0x0123U
 #define WT_HSM_VAULT_DELETE_MARKER_BASE WT_HSM_VAULT_ID_COUNT
@@ -1118,7 +1120,8 @@ static psa_status_t wt_hsm_vault_set(int32_t owner, int32_t sub,
         need_objects = 2U;
     }
     if (sealed != 0) {
-        if (table.global > UINT64_MAX - 2U * WT_VAULT_COUNTER_RANGE) {
+        if (table.global >
+                UINT64_MAX - 2U * (uint64_t)WT_VAULT_COUNTER_RANGE) {
             return PSA_ERROR_INSUFFICIENT_STORAGE;
         }
         /* The first seal after a bind or a failure reserves a fresh range
@@ -1254,10 +1257,13 @@ int wt_hsm_vault_floors_provisioned(void)
 int wt_hsm_vault_floors_mark(void)
 {
     wt_hsm_vault_table_t table;
+    int rc = wt_vstore_metadata(g_vault_nvm, WT_HSM_ROLLBACK_TABLE_ID, NULL);
 
-    if (wt_vstore_metadata(g_vault_nvm, WT_HSM_ROLLBACK_TABLE_ID, NULL) !=
-            WH_ERROR_OK) {
+    if (rc == WH_ERROR_NOTFOUND) {
         return 0;
+    }
+    if (rc != WH_ERROR_OK) {
+        return -1;
     }
     if (wt_hsm_vault_table_load(&table) != PSA_SUCCESS) {
         return -1;
@@ -1491,7 +1497,7 @@ static int wt_hsm_vault_key_label_ok(uint32_t label, size_t len)
         return len == WT_VAULT_KEY_MATERIAL_LEN;
     }
     return type == WT_VAULT_KEY_PSA_RECORD && len != 0U &&
-           len <= WT_VAULT_OBJECT_MAX;
+           len <= WT_VAULT_KEY_OBJECT_MAX;
 }
 
 static psa_status_t wt_hsm_vault_key_put(int32_t owner, int32_t sub,

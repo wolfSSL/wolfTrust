@@ -520,6 +520,11 @@ static void test_record_reads(void)
               g_client->get(TEST_HSM_PARTITION, -4, 0x92ULL, TEST_RECORD, 0U,
                             0U, NULL, 0U) == PSA_ERROR_DOES_NOT_EXIST,
           "K7 one byte past the key-face maximum is refused");
+    check(wt_hsm_vault_keystore.put(TEST_HSM_PARTITION, -4, 0x93ULL,
+                                    TEST_RECORD, g_big,
+                                    WT_VAULT_KEY_OBJECT_MAX + 1U) ==
+              PSA_ERROR_INVALID_ARGUMENT,
+          "K7 the vault applies the key-face maximum itself");
 }
 
 static int add_raw(whNvmId id, whNvmFlags flags, int32_t sub, uint64_t uid,

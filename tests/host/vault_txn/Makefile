@@ -101,6 +101,10 @@ $(TEST_BIN): $(ALL_OBJS) | $(BUILD_DIR)
 
 run: $(TEST_BIN)
 	$(TEST_BIN)
+	$(MAKE) --no-print-directory $(BUILD_DIR)/range/test_vault_txn \
+		BUILD_DIR=$(BUILD_DIR)/range CC="$(CC)" EXTRA_LDFLAGS="$(EXTRA_LDFLAGS)" \
+		EXTRA_CFLAGS="$(EXTRA_CFLAGS) -DWT_VAULT_COUNTER_RANGE=0x80000000u -DVAULT_TXN_LIMIT_ONLY"
+	$(BUILD_DIR)/range/test_vault_txn
 
 compilers:
 	$(MAKE) clean run CC=gcc BUILD_DIR=$(BUILD_DIR)/gcc

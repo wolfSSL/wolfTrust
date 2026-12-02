@@ -23,6 +23,7 @@
 
 #include "wolftrust/ffm.h"
 #include "wolftrust/spm_gate.h"
+#include "wolftrust/static_assert.h"
 
 /* SERVICE_VAULT: the gated wolfHSM backing (WT-FFM-0047). Secure Partitions
  * (ITS/PS/Crypto) reach persistent vault storage only through this FF-M
@@ -180,6 +181,8 @@ typedef struct wt_vault_req {
     int32_t  sub_owner;  /* frontend-delegated end-client id (0 = none) */
     uint32_t select;     /* KEY_GET: WT_VAULT_KEY_SEL_* */
 } wt_vault_req_t;
+WT_STATIC_ASSERT(sizeof(wt_vault_req_t) == 24U,
+                 "the vault request header has no padding");
 
 /* Largest key-face object: its request header shares the copied transfer. */
 #define WT_VAULT_KEY_OBJECT_MAX (WT_VAULT_OBJECT_MAX - sizeof(wt_vault_req_t))

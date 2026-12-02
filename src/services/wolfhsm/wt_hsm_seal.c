@@ -51,7 +51,7 @@
 #error "the seal format must match the vault AEAD sizes"
 #endif
 
-#define WT_HSM_SEAL_LABEL_MAGIC 0x4B535457UL /* "WTSK" little-endian */
+#define WT_HSM_SEAL_LABEL_MAGIC 0x4B535457UL /* "WTSK" on a little-endian core */
 
 static uint8_t g_seal_key[WT_HSM_SEAL_KEY_LEN];
 static int g_seal_ready;

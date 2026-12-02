@@ -88,7 +88,7 @@ With the wolfHSM engine, `WT_MAX_GUESTS=2` costs +2,536 bytes of flash and
 Building out what an image does not need saves, on the same image:
 `WT_SP_RESTART=0` 740 bytes of flash, `WT_GUEST_RESTART=0` 96, and the three
 Secure Partition call trims (`WT_FFM_SP_DOORBELL=0 WT_FFM_SP_RHANDLE=0
-WT_FFM_SP_SKIP=0`) 96 together. See [Macros](Macros.md#build-selection).
+WT_FFM_SP_SKIP=0`) 96 together. See [SPM switches](Macros.md#spm-switches).
 
 Each partition stack is sized from the high-water mark measured on M33MU
 across the positive, restart, recovery, update and Arm conformance scenarios

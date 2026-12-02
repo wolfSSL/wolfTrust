@@ -53,6 +53,9 @@ static uint32_t g_ecc_off;
 /* Lie model: the program that brings it to zero lands but reports failure. */
 static int g_lie_left = -1;
 static int g_erase_fail;
+/* Set with the lie model: every program after the lie fails, unwritten. */
+static int g_lie_then_fail;
+static int g_prog_fail;
 
 static void check(int cond, const char* what)
 {
@@ -105,8 +108,12 @@ static int f_program(void* c, uint32_t off, uint32_t size,
     if ((off % WT_NVS_UNIT) != 0u || (size % WT_NVS_UNIT) != 0u) {
         g_misaligned++;
     }
+    if (g_prog_fail != 0) {
+        return WH_ERROR_ABORTED;
+    }
     if (g_lie_left > 0 && --g_lie_left == 0) {
         (void)whFlashRamsim_Program(c, off, size, data);
+        g_prog_fail = g_lie_then_fail;
         return WH_ERROR_ABORTED;
     }
     if (cut == 1) {
@@ -905,6 +912,60 @@ static void test_pair(void)
     }
     check(ok && rc == WH_ERROR_OK,
           "a single-slot commit that reported failure never becomes visible");
+
+    ok = 1;
+    cuts = 0;
+    for (k = 1; k < 200; k++) {
+        seed(&before);
+        g_lie_then_fail = 1;
+        g_lie_left = k;
+        rc = op_add_new();
+        g_prog_fail = 0;
+        g_lie_then_fail = 0;
+        if (g_lie_left != 0) {
+            g_lie_left = -1;
+            break;
+        }
+        g_lie_left = -1;
+        if (store_open() != WH_ERROR_OK ||
+                (rc == WH_ERROR_OK) != (wh_Nvm_GetMetadata(&g_nvm, 3u,
+                                                           NULL) ==
+                                        WH_ERROR_OK)) {
+            ok = 0;
+        }
+        cuts++;
+    }
+    (void)snprintf(what, sizeof(what),
+                   "a write fails visibly or not at all when its cleanup "
+                   "also fails, at each of %d steps", cuts);
+    check(ok && cuts > 2, what);
+
+    ok = 1;
+    cuts = 0;
+    for (k = 1; k < 200; k++) {
+        seed(&before);
+        after = before;
+        pair_after(&after);
+        g_lie_then_fail = 1;
+        g_lie_left = k;
+        rc = op_pair();
+        g_prog_fail = 0;
+        g_lie_then_fail = 0;
+        if (g_lie_left != 0) {
+            g_lie_left = -1;
+            break;
+        }
+        g_lie_left = -1;
+        if (store_open() != WH_ERROR_OK ||
+                !model_matches((rc == WH_ERROR_OK) ? &after : &before)) {
+            ok = 0;
+        }
+        cuts++;
+    }
+    (void)snprintf(what, sizeof(what),
+                   "pair: fails visibly or not at all when its cleanup also "
+                   "fails, at each of %d steps", cuts);
+    check(ok && cuts > 4, what);
 }
 
 static int with(whNvmId drop, whNvmId id, whNvmSize len, uint8_t fill)

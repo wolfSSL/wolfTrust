@@ -777,6 +777,8 @@ static int wt_nvs_add_records(wt_nvs_context_t* ctx, uint32_t count,
     uint32_t need = 0u;
     uint32_t next;
     uint32_t i;
+    uint32_t a = 0u;
+    uint32_t b = 0u;
     int rc = wt_nvs_usable(ctx);
 
     for (i = 0u; rc == WH_ERROR_OK && i < count; i++) {
@@ -801,6 +803,16 @@ static int wt_nvs_add_records(wt_nvs_context_t* ctx, uint32_t count,
         meta[i]->len = len[i];
         rc = wt_nvs_put(ctx, ctx->active, ctx->used + i, next, meta[i],
                         data[i], (i + 1u < count) ? WT_NVS_PROVISIONAL : 0u);
+        /* A final commit that reads back whole is durable whatever the
+         * driver said, so the write is reported as done. */
+        if (rc != WH_ERROR_OK && i + 1u == count &&
+                wt_nvs_commit_read(ctx, wt_nvs_slot_off(ctx, ctx->active,
+                                                        ctx->used + i),
+                                   &a, &b) == WH_ERROR_OK &&
+                a == ((uint32_t)meta[i]->id | ((uint32_t)len[i] << 16)) &&
+                b == next) {
+            rc = WH_ERROR_OK;
+        }
         next += wt_nvs_pad(len[i]);
         if (rc != WH_ERROR_OK) {
             return wt_nvs_append_failed(ctx, rc);

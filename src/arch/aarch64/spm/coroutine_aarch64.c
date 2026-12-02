@@ -268,8 +268,6 @@ static void create_native_partitions(void)
             g_native_domain[i].regions[j] = list[i].regions[j];
         }
         g_native_domain[i].region_count = list[i].region_count;
-        g_native_domain[i].stack_base = list[i].stack_base;
-        g_native_domain[i].stack_size = list[i].stack_size;
         co = wt_co_create_blocked_ex((uint8_t*)list[i].stack_base,
                                      list[i].stack_size,
                                      (wt_co_entry_fn)list[i].entry, (void*)0);
@@ -371,6 +369,11 @@ int wt_spm_sint_declared_any(uint32_t intid)
 }
 #endif
 
+void wt_spm_forget_proof_coroutines(void)
+{
+    (void)memset(g_created, 0, sizeof(g_created));
+}
+
 void wt_spm_init_partitions(void)
 {
     size_t native_count = 0u;
@@ -425,8 +428,16 @@ void wt_spm_init_partitions(void)
     }
     /* A fault on the last pass still reaches its restart budget now. */
     wt_spm_recover_faulted();
-    while (wt_co_tick(8u) != 0u) {
-    }
+    /* Run whatever the start-up left runnable until nothing is. */
+    do {
+        progressed = 0;
+        for (i = 0u; i < WT_CO_MAX; i++) {
+            if ((g_created[i] != NULL) &&
+                (wt_co_run((wt_co_t*)g_created[i]) != 0u)) {
+                progressed = 1;
+            }
+        }
+    } while (progressed != 0);
 }
 
 /* A partition's FF-A endpoint id follows its creation order among the

@@ -13,6 +13,9 @@ $(error WT_LTO=$(WT_LTO) is unsupported on AArch64 (want 0))
 endif
 CPU_FLAGS := -mcpu=$(WT_CPU) -mgeneral-regs-only -mstrict-align
 ARCH_CFLAGS := -DWT_TARGET_BUILD=1 -DWT_GIC_VERSION=$(WT_GIC_VERSION)
+# The SPMC also runs boot-proof, echo and native FF-A coroutines beyond the
+# manifest partitions: twelve created coroutines plus the bootstrap.
+ARCH_CFLAGS += -DWT_CO_MAX=13u
 # Enter the Normal world at EL2 instead of EL1 (a boot loader or an EL2 payload).
 WT_EL3_NS_EL2 ?= 0
 ifeq ($(WT_EL3_NS_EL2),1)

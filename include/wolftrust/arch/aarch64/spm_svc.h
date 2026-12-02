@@ -116,6 +116,8 @@ int32_t wt_spm_sp_unavailable(const struct wt_co* co);
 extern uintptr_t g_wt_spm_handoff_pa;
 extern size_t g_wt_spm_handoff_size;
 void wt_spm_init_partitions(void);
+/* The core boot empties the coroutine table: drop the boot proofs' entries. */
+void wt_spm_forget_proof_coroutines(void);
 
 /* FF-A direct messaging at the Secure virtual instance. A partition that has
  * blocked in FFA_MSG_WAIT is delivered a request by loading it into the saved

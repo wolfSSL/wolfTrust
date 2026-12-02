@@ -23,7 +23,6 @@
  * NS gateway lands, and launch verification fails closed meanwhile. */
 
 #include "wolftrust/arch/aarch64/context.h"
-#include "wolftrust/arch/aarch64/el3.h"
 #include "wolftrust/guest_verify.h"
 #include "wolftrust/partition.h"
 #include "memory_map.h"
@@ -38,8 +37,6 @@
  * turns these endpoints on; until then the port offers none, so the core
  * schedules only Secure Partitions and idles on FF-A. */
 #define WT_PORT_NS_GUESTS 0u
-/* An object, not the macro: gcc -Wtype-limits rejects the loop test i < 0u. */
-static const size_t g_port_ns_guests = WT_PORT_NS_GUESTS;
 
 static wt_guest_config_t g_partition_configs[WT_MAX_GUESTS];
 static wt_guest_runtime_t g_partition_runtime[WT_MAX_GUESTS];
@@ -119,111 +116,16 @@ const wt_profile_capabilities_t* wt_partitions_profile_capabilities(void)
     return &g_profile_capabilities;
 }
 
-static const wt_domain_descriptor_t* wt_partition_manifest_domain(
-    const wt_system_manifest_t* manifest, wt_domain_id_t id)
+#if WT_MANIFEST_RUNTIME_CHECK || !defined(WT_TARGET_BUILD)
+/* The port binds no Normal-world endpoint yet, so no guest row to compare. */
+int wt_partitions_check_manifest(const wt_system_manifest_t* manifest)
 {
-    size_t i;
-
-    for (i = 0U; i < manifest->domain_count; ++i) {
-        if (manifest->domains[i].id == id) {
-            return &manifest->domains[i];
-        }
-    }
-    return NULL;
-}
-
-static int bind_fail(const char* why)
-{
-    wt_el3_puts("[SPM] guest bind failed: ");
-    wt_el3_puts(why);
-    wt_el3_puts("\r\n");
-    return -1;
-}
-
-int wt_partitions_bind_manifest(const wt_system_manifest_t* manifest)
-{
-    size_t i;
-    size_t resource;
-    size_t window_count;
-    size_t region_count;
-
     if (manifest == NULL || manifest->domains == NULL) {
-        return bind_fail("manifest");
+        return -1;
     }
-    wt_partitions_wire();
-
-    for (i = 0U; i < g_port_ns_guests; ++i) {
-        wt_guest_config_t* config = &g_partition_configs[i];
-        const wt_domain_descriptor_t* domain;
-
-        /* Domain zero is the SPM; guest n is domain n + 1. */
-        domain = wt_partition_manifest_domain(manifest,
-                                              (wt_domain_id_t)config->guest_id + 1U);
-        if (domain == NULL ||
-                domain->domain_class != WT_DOMAIN_CLASS_NONSECURE_APPLICATION ||
-                domain->security_state != WT_SECURITY_STATE_NONSECURE ||
-                domain->privilege_state != WT_PRIVILEGE_STATE_PRIVILEGED ||
-                domain->restart_policy.action != WT_RESTART_ACTION_DOMAIN ||
-                domain->entry_point == 0U ||
-                domain->memory_resource_count > WT_MAX_MEMORY_REGIONS) {
-            return bind_fail("guest domain shape");
-        }
-        if (wt_partition_validate_port_binding(config, domain) !=
-                WT_PORT_VALID) {
-            return bind_fail("port binding");
-        }
-
-        config->restart_policy.restart_limit =
-            domain->restart_policy.restart_limit;
-        config->restart_policy.restart_window_ticks =
-            domain->restart_policy.restart_window_ticks;
-        config->restart_policy.initial_delay_ticks =
-            domain->restart_policy.initial_delay_ticks;
-        config->initial_state = (wt_guest_state_t)domain->initial_lifecycle;
-        config->launch_required = domain->launch_required;
-        config->launch_min_version = domain->launch_min_version;
-        config->vector_table = domain->entry_point;
-
-        window_count = 0U;
-        region_count = 0U;
-        g_bound_exec_bases[i] = 0U;
-        g_bound_exec_sizes[i] = 0U;
-        for (resource = 0U; resource < domain->memory_resource_count;
-                ++resource) {
-            const wt_memory_resource_t* r = &domain->memory_resources[resource];
-
-            if ((r->attributes & WT_MEM_ATTR_DEVICE) == 0U) {
-                if (window_count >= WT_MAX_MEMORY_WINDOWS) {
-                    return -1;
-                }
-                config->memory_windows[window_count] = *r;
-                window_count++;
-            }
-            config->memory_regions[region_count].base = r->base;
-            config->memory_regions[region_count].size = r->size;
-            config->memory_regions[region_count].attributes = r->attributes &
-                (WT_MEM_ATTR_READ | WT_MEM_ATTR_WRITE | WT_MEM_ATTR_EXEC |
-                 WT_MEM_ATTR_DEVICE);
-            region_count++;
-            if ((r->attributes & WT_MEM_ATTR_EXEC) != 0U &&
-                    g_bound_exec_sizes[i] == 0U) {
-                g_bound_exec_bases[i] = r->base;
-                g_bound_exec_sizes[i] = r->size;
-            }
-        }
-        if (g_bound_exec_sizes[i] == 0U) {
-            return -1;
-        }
-        config->memory_window_count = window_count;
-        config->memory_region_count = region_count;
-        (void)memset(&config->irq_mask, 0, sizeof(config->irq_mask));
-        if (domain->stack_base > (uintptr_t)-1 - domain->stack_size) {
-            return -1;
-        }
-        config->initial_msp_ns = domain->stack_base + domain->stack_size;
-    }
-    return 0;
+    return (WT_PORT_NS_GUESTS == 0u) ? 0 : -1;
 }
+#endif
 
 void wt_partition_reset_runtime(const wt_guest_config_t* config,
                                 wt_guest_runtime_t* runtime)

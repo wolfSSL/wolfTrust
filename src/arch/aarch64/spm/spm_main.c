@@ -1243,6 +1243,7 @@ void wt_spm_main(uint64_t boot_info_pa)
     /* The neutral core takes over: partitions, services, then the FF-A
      * idle through wt_spm_idle when no Normal world is runnable. */
     scrub_partition_bands();
+    wt_spm_forget_proof_coroutines();
     g_wt_spm_partitions_live = 1u;
 #if defined(WT_MSP_OVF_PROBE) && (WT_MSP_OVF_PROBE == 1)
     /* mspovfneg: push on the SPM stack until it reaches the guard page. */

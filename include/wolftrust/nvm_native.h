@@ -27,10 +27,8 @@
 #include "wolfhsm/wh_flash.h"
 #include "wolfhsm/wh_nvm.h"
 
-/* Directory slots per partition. */
-#ifndef WT_NVS_SLOTS
+/* Directory slots per partition: part of the on-flash layout, so fixed. */
 #define WT_NVS_SLOTS 32u
-#endif
 
 /* On-flash record unit: one STM32H5 quadword, a whole number of every port's
  * program unit. */

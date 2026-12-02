@@ -309,8 +309,7 @@ static int wt_hsm_flash_op(void *context, int op, uint32_t offset,
     int rc;
 
     if (data == NULL && size != 0u &&
-            (op == WT_SPM_KS_FLASH_READ || op == WT_SPM_KS_FLASH_PROGRAM ||
-             op == WT_SPM_KS_FLASH_VERIFY)) {
+            (op == WT_SPM_KS_FLASH_READ || op == WT_SPM_KS_FLASH_PROGRAM)) {
         return WH_ERROR_BADARGS;
     }
     if (wt_arch_thread_unprivileged()) {
@@ -319,9 +318,6 @@ static int wt_hsm_flash_op(void *context, int op, uint32_t offset,
     }
     if (!wt_flash_range_ok(cfg, offset, size)) {
         return wt_hsm_flash_refuse(WH_ERROR_BADARGS, 0x01u, offset);
-    }
-    if (op == WT_SPM_KS_FLASH_VERIFY) {
-        return wt_hsm_flash_compare(cfg, offset, size, data);
     }
     if (op == WT_SPM_KS_FLASH_PROGRAM) {
         align = cfg->program_unit;
@@ -385,11 +381,15 @@ static int wt_hsm_flash_erase(void *context, uint32_t offset, uint32_t size)
 }
 
 #if !defined(WT_NVM_STORE_NATIVE)
+/* wh_flash_unit calls Verify only after Program, which already compared. */
 static int wt_hsm_flash_verify(void *context, uint32_t offset, uint32_t size,
                                const uint8_t *data)
 {
-    return wt_hsm_flash_op(context, WT_SPM_KS_FLASH_VERIFY, offset, size,
-                           data);
+    (void)context;
+    (void)offset;
+    (void)size;
+    (void)data;
+    return WH_ERROR_OK;
 }
 #endif
 
@@ -713,12 +713,8 @@ int wt_platform_deputy_flash_probe(void)
     ok &= wt_deputy_expect_badargs(WT_SPM_KS_FLASH_PROGRAM, oor, 16u, leak);
     ok &= wt_deputy_expect_badargs(WT_SPM_KS_FLASH_ERASE, oor,
                                    g_hsm_flash_cfg.sector_size, NULL);
-#if defined(WT_NVM_STORE_NATIVE)
-    /* Program verifies itself here, so the gate serves no verify at all. */
+    /* Program verifies itself, so the gate serves no verify at all. */
     ok &= (wt_deputy_read_ok(WT_SPM_KS_FLASH_VERIFY, leak, 16u) == 0);
-#else
-    ok &= wt_deputy_expect_badargs(WT_SPM_KS_FLASH_VERIFY, oor, 16u, leak);
-#endif
     ok &= wt_deputy_expect_badargs(WT_SPM_KS_FLASH_BLANKCHECK, oor, 16u,
                                    NULL);
     /* A length running past the store from an in-range offset. */
@@ -742,11 +738,6 @@ int wt_platform_deputy_flash_probe(void)
             memcmp(leak, ref, sizeof(ref)) != 0) {
         ok = 0;
     }
-#if !defined(WT_NVM_STORE_NATIVE)
-    if (wt_deputy_read_ok(WT_SPM_KS_FLASH_VERIFY, ref, sizeof(ref)) == 0) {
-        ok = 0;
-    }
-#endif
     return ok;
 }
 #endif

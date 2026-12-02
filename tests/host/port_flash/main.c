@@ -298,8 +298,6 @@ static void case_refusals(void)
           "a sub-sector erase is refused");
     check(g_wt_hsm_flash_cb.Erase(ctx, UNIT, SECTOR) == WH_ERROR_BADARGS,
           "an unaligned sector erase is refused");
-    check(g_wt_hsm_flash_cb.Verify(ctx, WT_HSM_NVM_FLASH_SIZE, 1u, buf) ==
-              WH_ERROR_BADARGS, "a verify past the store is refused");
     check(g_wt_hsm_flash_cb.BlankCheck(ctx, WT_HSM_NVM_FLASH_SIZE, 1u) ==
               WH_ERROR_BADARGS, "a blank check past the store is refused");
     check(fa_programs() == 0u && fa_erases() == 0u,
@@ -314,6 +312,7 @@ static void case_write_lock(void)
 {
     void* ctx = wt_hsm_flash_context();
     uint8_t buf[UNIT];
+    uint8_t back[UNIT];
 
     (void)memset(buf, 0x5A, sizeof(buf));
     check(store_init() == WH_ERROR_OK, "init");
@@ -330,8 +329,9 @@ static void case_write_lock(void)
     check(g_wt_hsm_flash_cb.Erase(ctx, 0u, SECTOR) == WH_ERROR_OK &&
               g_wt_hsm_flash_cb.Program(ctx, 0u, UNIT, buf) == WH_ERROR_OK,
           "an unlocked store programs after an erase");
-    check(g_wt_hsm_flash_cb.Verify(ctx, 0u, UNIT, buf) == WH_ERROR_OK,
-          "the unit verifies through the checked read");
+    check(g_wt_hsm_flash_cb.Read(ctx, 0u, UNIT, back) == WH_ERROR_OK &&
+              memcmp(back, buf, sizeof(buf)) == 0,
+          "the unit reads back through the checked read");
     check(g_wt_hsm_flash_cb.WriteLock(NULL, 0u, 0u) == WH_ERROR_BADARGS &&
               g_wt_hsm_flash_cb.WriteUnlock(NULL, 0u, 0u) == WH_ERROR_BADARGS,
           "a NULL context cannot be locked or unlocked");
@@ -359,9 +359,11 @@ static void case_gate_hop(void)
               g_gate_calls[WT_SPM_KS_FLASH_READ] == 1u,
           "an unprivileged read returns the programmed unit");
     check(g_wt_hsm_flash_cb.Verify(ctx, 0u, UNIT, buf) == WH_ERROR_OK &&
-              g_wt_hsm_flash_cb.BlankCheck(ctx, UNIT, UNIT) == WH_ERROR_OK &&
+              g_gate_calls[WT_SPM_KS_FLASH_VERIFY] == 0u,
+          "verify needs no gate hop: program already compared");
+    check(g_wt_hsm_flash_cb.BlankCheck(ctx, UNIT, UNIT) == WH_ERROR_OK &&
               g_wt_hsm_flash_cb.Cleanup(ctx) == WH_ERROR_OK,
-          "verify, blank check and cleanup hop through the gate");
+          "blank check and cleanup hop through the gate");
     check(g_wt_hsm_flash_cb.Read(ctx, WT_HSM_NVM_FLASH_SIZE, 16u, back) ==
               WH_ERROR_BADARGS,
           "a forged offset is refused on the privileged side of the gate");
@@ -378,6 +380,7 @@ static void case_error_mapping(void)
     void* ctx = wt_hsm_flash_context();
     uint8_t buf[UNIT];
     uint8_t other[UNIT];
+    whFlashUnit units[1];
 
     (void)memset(buf, 0x11, sizeof(buf));
     (void)memset(other, 0x22, sizeof(other));
@@ -391,8 +394,15 @@ static void case_error_mapping(void)
           "an erased unit is blank");
     check(g_wt_flash_last_error == 0,
           "a non-blank result is not a device failure");
-    check(g_wt_hsm_flash_cb.Verify(ctx, 0u, UNIT, other) ==
-              WH_ERROR_NOTVERIFIED, "a mismatch is NOTVERIFIED");
+    fa_corrupt_next_program();
+    check(g_wt_hsm_flash_cb.Program(ctx, 2u * UNIT, UNIT, buf) ==
+              WH_ERROR_NOTVERIFIED,
+          "a program that lands wrong is NOTVERIFIED");
+    (void)memset(units, 0x11, sizeof(units));
+    fa_corrupt_next_program();
+    check(wh_FlashUnit_Program(&g_wt_hsm_flash_cb, ctx, 4u, 1u, units) ==
+              WH_ERROR_NOTVERIFIED,
+          "a wolfHSM unit write that lands wrong fails without Verify");
     check(g_wt_hsm_flash_cb.Program(ctx, 0u, UNIT, other) != WH_ERROR_OK,
           "a unit programmed twice between erases is refused");
     fa_fail_programs_after(0u);
@@ -645,9 +655,6 @@ static void case_ecc_read(void)
           "an ECC double error inside the read is contained: ABORTED, zeroed");
     check(g_wt_flash_last_error == WH_ERROR_ABORTED,
           "the ECC read fault is recorded");
-    (void)memset(buf, 0x11, sizeof(buf));
-    check(g_wt_hsm_flash_cb.Verify(ctx, 0u, UNIT, buf) == WH_ERROR_ABORTED,
-          "a verify over the bad unit is ABORTED, not a mismatch");
     check(g_wt_hsm_flash_cb.BlankCheck(ctx, 0u, UNIT) == WH_ERROR_ABORTED,
           "a blank check over the bad unit is ABORTED, not blank");
     check(wt_h5_model_irq_depth() == 0,

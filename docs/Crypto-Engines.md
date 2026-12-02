@@ -279,10 +279,12 @@ check the flags of the object they just looked up.
   `WT_NVM_STORE=wolfhsm`.
 
 The two stores use different on-flash formats, and neither reads the other's.
-When the store finds flash it cannot read (another format, or a damaged
-newest copy), it reformats only while the boot lifecycle still allows
+When the native store finds flash it cannot read (another format, or a
+damaged newest copy), it reformats only while the boot lifecycle still allows
 provisioning. A SECURED device refuses the store and fails closed instead of
-erasing its objects and rollback floors. On the native store, a SECURED
+erasing its objects and rollback floors. The wolfHSM store has no such gate:
+wolfHSM reinitializes flash it cannot read in any lifecycle, so a SECURED
+device must never be moved to it. On the native store, a SECURED
 device whose seal key or counter table cannot be used keeps its Secure
 services up, refuses sealed writes and reads, and launches no guest, so the
 failure stays observable instead of becoming a reset loop. Choose the engine

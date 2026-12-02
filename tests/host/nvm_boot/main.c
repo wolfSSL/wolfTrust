@@ -460,6 +460,29 @@ static void test_native_seal_pair(void)
           "ASSEMBLY_AND_TEST: the store is reformatted and flagged");
 }
 
+static void test_native_seal_key_lost(void)
+{
+    whNvmId key = WT_HSM_SEAL_KEY_ID;
+
+    wt_hsm_set_boot_lifecycle(PSA_LIFECYCLE_ASSEMBLY_AND_TEST);
+    check(test_nvm_up() == 0 && test_bind() == WH_ERROR_OK &&
+          wh_Nvm_DestroyObjects(&g_wt_nvm_ctx, 1U, &key) == WH_ERROR_OK,
+          "seal key removed under its counter table");
+    wt_hsm_set_boot_lifecycle(PSA_LIFECYCLE_SECURED);
+    g_quarantined = 0U;
+    check(test_bind() == WH_ERROR_OK &&
+          wh_Nvm_GetMetadata(&g_wt_nvm_ctx, key, NULL) == WH_ERROR_NOTFOUND &&
+          wh_Nvm_GetMetadata(&g_wt_nvm_ctx, WT_HSM_VAULT_TABLE_ID, NULL) ==
+              WH_ERROR_OK &&
+          wt_hsm_vault_backend.set(5, -1, 1U, WT_VAULT_FLAG_SEALED,
+                                   (const uint8_t*)"x", 1U) ==
+              PSA_ERROR_NOT_SUPPORTED &&
+          wt_hsm_rollback_enforce(1U) == WT_ROLLBACK_REFUSED &&
+          g_quarantined == TEST_GUESTS,
+          "SECURED: a table without its seal key seals nothing and launches "
+          "no guest, without a panic");
+}
+
 /* A populated store whose header carries the WNV1 magic. */
 static int test_wnv1_store(void)
 {
@@ -546,6 +569,7 @@ int main(void)
 
 #if defined(WT_NVM_STORE_NATIVE)
     test_native_seal_pair();
+    test_native_seal_key_lost();
     test_native_wnv1_refused();
     test_native_floors_kept();
     test_native_floors_unrecorded();

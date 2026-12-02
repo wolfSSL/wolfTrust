@@ -54,6 +54,8 @@ int wt_spm_sched_add(wt_ffm_runtime_t* runtime, int32_t partition_id,
 #if WT_SPM_BOOT_VALIDATE
 int wt_spm_sched_validate(void);
 #endif
+/* Nonzero while the running coroutine is a scheduled Secure Partition. */
+int wt_spm_sched_current_is_partition(void);
 
 /* FF-M start-up: run every scheduled partition that has not yet run until it
  * blocks, and drain SP-to-SP IPC until all are idle, before the NSPE starts.

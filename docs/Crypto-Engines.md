@@ -281,8 +281,11 @@ The two stores use different on-flash formats, and neither reads the other's.
 When the store finds flash it cannot read (another format, or a damaged
 newest copy), it reformats only while the boot lifecycle still allows
 provisioning. A SECURED device refuses the store and fails closed instead of
-erasing its objects and rollback floors. Choose the engine and the store at
-provisioning time and keep them for the device's life.
+erasing its objects and rollback floors. On the native store, a SECURED
+device whose seal key or counter table cannot be used keeps its Secure
+services up, refuses sealed writes and reads, and launches no guest, so the
+failure stays observable instead of becoming a reset loop. Choose the engine
+and the store at provisioning time and keep them for the device's life.
 
 The Initial Attestation Key is not shared either. The hsm engine keeps the IAK
 in the wolfHSM server keystore; the native engine keeps it as a vault key

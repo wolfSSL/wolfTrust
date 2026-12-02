@@ -60,6 +60,9 @@ wt_mutex_t g_wt_nvm_lock_mutex;
  * ---------------------------------------------------------------------- */
 static uint32_t g_boot_lifecycle;       /* PSA lifecycle from wolfBoot handoff */
 static int      g_vault_reformatted;    /* observability: reformatted this boot */
+#if defined(WT_NVM_STORE_NATIVE)
+static int      g_seal_lost;            /* no usable seal key: launch no guest */
+#endif
 
 void wt_hsm_set_boot_lifecycle(uint32_t lifecycle)
 {
@@ -113,10 +116,10 @@ int wt_nvm_vault_bind(void)
             wt_nvm_mark_reformatted();
             rc = wt_hsm_seal_init(&g_wt_nvm_ctx);
         }
+        /* Without the key the Secure services stay up, so the failure is
+         * observable, and the rollback check launches no guest. */
         wt_hsm_vault_set_sealer((rc == 0) ? &wt_hsm_sealer : NULL);
-        if (rc != 0) {
-            return WH_ERROR_ABORTED;
-        }
+        g_seal_lost = (rc != 0);
 #else
         if (wt_hsm_seal_init(&g_wt_nvm_ctx) == 0) {
             wt_hsm_vault_set_sealer(&wt_hsm_sealer);
@@ -254,8 +257,8 @@ int wt_hsm_rollback_enforce(uint32_t image_version)
 #if defined(WT_NVM_STORE_NATIVE)
     /* Floors the store recorded as provisioned are never recreated on a
      * locked device: their absence means the record was lost. */
-    if (loaded == 1 && wt_nvm_reformat_allowed() == 0 &&
-            wt_hsm_vault_floors_provisioned() != 0) {
+    if ((loaded == 1 && wt_nvm_reformat_allowed() == 0 &&
+            wt_hsm_vault_floors_provisioned() != 0) || g_seal_lost != 0) {
         loaded = -1;
     }
 #endif

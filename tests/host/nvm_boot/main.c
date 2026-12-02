@@ -31,6 +31,7 @@
 #include "wolftrust/spm_gate.h"
 #include "wolftrust/sync/mutex.h"
 #include "wolftrust/services/hsm.h"
+#include "wolftrust/services/vault_service.h"
 #include "wolftrust/zeroize.h"
 #include "psa/lifecycle.h"
 
@@ -444,8 +445,15 @@ static void test_native_seal_pair(void)
     check(wh_Nvm_DestroyObjects(&g_wt_nvm_ctx, 1U, &table) == WH_ERROR_OK,
           "counter table removed under the seal key");
     wt_hsm_set_boot_lifecycle(PSA_LIFECYCLE_SECURED);
-    check(test_bind() != WH_ERROR_OK && wt_hsm_vault_was_reformatted() == 0,
-          "SECURED: a seal key without its table fails the bind");
+    g_quarantined = 0U;
+    check(test_bind() == WH_ERROR_OK && wt_hsm_vault_was_reformatted() == 0 &&
+          wt_hsm_vault_backend.set(5, -1, 1U, WT_VAULT_FLAG_SEALED,
+                                   (const uint8_t*)"x", 1U) ==
+              PSA_ERROR_NOT_SUPPORTED &&
+          wt_hsm_rollback_enforce(1U) == WT_ROLLBACK_REFUSED &&
+          g_quarantined == TEST_GUESTS,
+          "SECURED: a seal key without its table seals nothing and launches "
+          "no guest, without a panic");
     wt_hsm_set_boot_lifecycle(PSA_LIFECYCLE_ASSEMBLY_AND_TEST);
     check(test_bind() == WH_ERROR_OK && wt_hsm_vault_was_reformatted() != 0 &&
           wh_Nvm_GetMetadata(&g_wt_nvm_ctx, table, NULL) == WH_ERROR_OK,

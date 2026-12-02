@@ -557,6 +557,19 @@ static int wt_nvs_usable(const wt_nvs_context_t* ctx)
     return WH_ERROR_OK;
 }
 
+/* A cut erase garbles the whole copy; a copy whose headers alone are damaged
+ * still holds its directory, and stays refused so it cannot roll back. */
+static int wt_nvs_cut_erase(const wt_nvs_context_t* ctx, uint32_t part)
+{
+    uint32_t a;
+    uint32_t b;
+    uint32_t off = wt_nvs_slot_off(ctx, part, 0u);
+
+    return wt_nvs_commit_read(ctx, off, &a, &b) != WH_ERROR_OK &&
+           ctx->cb->BlankCheck(ctx->flash, off,
+                               WT_NVS_UNIT * WT_NVS_SLOT_UNITS) != WH_ERROR_OK;
+}
+
 int wt_nvs_init(void* c, const void* cf)
 {
     wt_nvs_context_t* ctx = (wt_nvs_context_t*)c;
@@ -598,7 +611,12 @@ int wt_nvs_init(void* c, const void* cf)
         }
         hdr[0] = wt_nvs_header(ctx, 0u, &epoch[0], &whole[0]);
         hdr[1] = wt_nvs_header(ctx, 1u, &epoch[1], &whole[1]);
-        if (hdr[0] == WH_ERROR_ACCESS || hdr[1] == WH_ERROR_ACCESS) {
+        /* Erases only hit the older copy, so a garbled copy beside a whole
+         * one is an erase the cut stopped. */
+        if ((hdr[0] == WH_ERROR_ACCESS &&
+                (whole[1] == 0u || wt_nvs_cut_erase(ctx, 0u) == 0)) ||
+                (hdr[1] == WH_ERROR_ACCESS &&
+                 (whole[0] == 0u || wt_nvs_cut_erase(ctx, 1u) == 0))) {
             rc = WH_ERROR_ABORTED;
         }
         else if (hdr[0] == WH_ERROR_OK || hdr[1] == WH_ERROR_OK) {

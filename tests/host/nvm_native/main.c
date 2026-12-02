@@ -579,6 +579,35 @@ static void test_runtime_fault(void)
 
 static int part_blank(uint32_t part);
 
+/* A cut while erasing the older copy garbles all of it, header and backup
+ * too; the whole newer copy opens and the garbled one is erased again. */
+static void test_cut_old_erase(void)
+{
+    static uint8_t newer[SECTOR];
+    uint8_t b = 0u;
+
+    sim_reset();
+    check(store_open() == WH_ERROR_OK && put(1u, 8u, 0xA1u) == WH_ERROR_OK &&
+          op_compact() == WH_ERROR_OK && g_nvs.active == 1u,
+          "cut erase store seeded on the second copy");
+    (void)memcpy(newer, g_mem + SECTOR, SECTOR);
+    (void)memset(g_mem, 0x5A, SECTOR);
+    check(store_open() == WH_ERROR_OK && g_nvs.active == 1u &&
+          part_blank(0u) &&
+          wh_Nvm_Read(&g_nvm, 1u, 0u, 1u, &b) == WH_ERROR_OK && b == 0xA1u,
+          "a copy garbled by a cut erase gives way to the whole newer copy");
+    (void)memset(g_mem, 0x5A, SECTOR);
+    g_mem[2u * SECTOR - WT_NVS_UNIT] ^= 0x01u;
+    check(store_open() == WH_ERROR_ABORTED,
+          "a garbled copy beside one with a damaged header is refused");
+    (void)memcpy(g_mem + SECTOR, newer, SECTOR);
+    (void)memset(g_mem, 0xFF, SECTOR);
+    (void)memset(g_mem, 0x5A, WT_NVS_UNIT);
+    (void)memset(g_mem + SECTOR - WT_NVS_UNIT, 0x5A, WT_NVS_UNIT);
+    check(store_open() == WH_ERROR_ABORTED,
+          "a copy with damaged headers and a blank directory is refused");
+}
+
 /* A cut after compaction commits but before it erases the older copy leaves
  * two valid copies; boot must erase the older one, not keep it as fallback. */
 static void test_stale_copy(void)
@@ -1002,6 +1031,7 @@ int main(void)
     test_power_cut();
     test_runtime_fault();
     test_stale_copy();
+    test_cut_old_erase();
     test_stale_copy_damaged_header();
     test_backup_header_cut();
     test_source_erase_fail();

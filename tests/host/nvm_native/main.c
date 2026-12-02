@@ -147,14 +147,6 @@ static int f_erase(void* c, uint32_t off, uint32_t size)
     return whFlashRamsim_Erase(c, off, size);
 }
 
-static int f_verify(void* c, uint32_t off, uint32_t size, const uint8_t* d)
-{
-    if (g_dead) {
-        return WH_ERROR_ABORTED;
-    }
-    return whFlashRamsim_Verify(c, off, size, d);
-}
-
 static int f_blank(void* c, uint32_t off, uint32_t size)
 {
     if (g_dead || ecc_hit(off, size)) {
@@ -172,7 +164,6 @@ static const whFlashCb g_cb[1] = {{
     .Read = f_read,
     .Program = f_program,
     .Erase = f_erase,
-    .Verify = f_verify,
     .BlankCheck = f_blank,
 }};
 

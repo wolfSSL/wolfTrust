@@ -80,12 +80,7 @@ static uint32_t wt_nvs_data_size(const wt_nvs_context_t* ctx)
 static int wt_nvs_program(const wt_nvs_context_t* ctx, uint32_t off,
                           uint32_t size, const uint8_t* data)
 {
-    int rc = ctx->cb->Program(ctx->flash, off, size, data);
-
-    if (rc == WH_ERROR_OK && ctx->cb->Verify != NULL) {
-        rc = ctx->cb->Verify(ctx->flash, off, size, data);
-    }
-    return rc;
+    return ctx->cb->Program(ctx->flash, off, size, data);
 }
 
 static int wt_nvs_erase(const wt_nvs_context_t* ctx, uint32_t part)

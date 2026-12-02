@@ -37,7 +37,7 @@
 #define WT_NVS_UNIT 16u
 
 typedef struct wt_nvs_config {
-    /* With no Verify callback, Program must verify what it wrote. */
+    /* Program must verify what it wrote; Verify is never called. */
     const whFlashCb* cb;
     void*            context;
     const void*      config;

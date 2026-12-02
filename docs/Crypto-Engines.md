@@ -332,18 +332,23 @@ metadata size widened first.
   no such record: on it, a lost floor table reads as a first boot and the
   floors start again from the running versions.
 - A write appends and compacts only when the 32 slots or the data area fill,
-  but a delete always compacts, which erases the partition it leaves. Key
-  objects and ITS values are stored unsealed, and that erase is what removes
-  a deleted object's bytes, so no delete leaves them readable in flash. The
-  wolfHSM store also rewrites its partition on every delete. Each partition
-  is erased once every two deletes, so on flash rated for about 10,000 erase
-  cycles, size the store's lifetime by its expected deletes.
+  but deleting an object always compacts, then erases the partition it
+  leaves. Key objects and ITS values are stored unsealed, so that erase is
+  what removes a deleted object's bytes. If it fails, the delete has still
+  committed, the store takes no more writes, and the old bytes stay until a
+  boot erases the partition or, failing that, refuses the store. The wolfHSM
+  store also rewrites its partition on every delete. Each partition is erased
+  once every two deletes, so on flash rated for about 10,000 erase cycles,
+  size the store's lifetime by its expected deletes.
 - A power cut leaves either the state before the operation or the state after
   it. A slot torn by the cut is dropped by the next write, which first
   compacts.
 - A directory whose committed slots are out of order, overlap, or disagree
   with their metadata is refused, as is a partition whose header and backup
-  both fail; the store never falls back to the older partition.
+  both fail; the store never falls back to the older partition. The one
+  exception is a copy garbled through its first slot, as a cut erase leaves
+  it, beside a copy with both header units whole: only the older copy is
+  ever erased, so the whole copy opens and the garbled one is erased again.
 
 The host suite `tests/host/nvm_native` cuts power at every program and erase
 step of an add, a replace, a destroy and a compaction, and checks that the

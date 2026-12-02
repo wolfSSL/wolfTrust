@@ -36,14 +36,12 @@ CFLAGS := \
 CFLAGS += $(EXTRA_CFLAGS)
 include ../vendor_c99.mk
 
-# The neutral FF-M core and services (the ffm_veneer fixture set), the neutral
+# The SPM host core and services (the ffm_veneer fixture set), the neutral
 # gateway, the OS-neutral PSA client, and the AArch64 FF-A binding + SPMC
 # front-end that replace the Armv8-M CMSE veneers.
 _WT_SRCS := \
-    $(ROOT)/src/ffm.c \
     $(ROOT)/src/ffm_boot.c \
     $(ROOT)/src/ffm_domain.c \
-    $(ROOT)/src/ipc.c \
     $(ROOT)/src/spm_gate.c \
     $(ROOT)/src/services/hsm_relay_service.c \
     $(ROOT)/src/services/storage_service.c \
@@ -72,7 +70,10 @@ _WT_OBJS   := $(patsubst %.c,wt_%.o,$(notdir $(_WT_SRCS)))
 _WC_OBJS   := $(patsubst %.c,wc_%.o,$(notdir $(_WC_SRCS)))
 _TEST_OBJS := $(patsubst %.c,%.o,$(notdir $(_TEST_SRCS)))
 
+include $(ROOT)/tests/host/support/spm_host.mk
+
 ALL_OBJS := $(addprefix $(BUILD_DIR)/,$(_WT_OBJS) $(_WC_OBJS) $(_TEST_OBJS))
+ALL_OBJS += $(SPM_HOST_OBJS)
 TEST_BIN := $(BUILD_DIR)/test_psa_ffa_transport
 
 .PHONY: all run compilers sanitize valgrind clean

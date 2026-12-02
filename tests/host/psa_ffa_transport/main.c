@@ -25,6 +25,7 @@
  * gateway the CMSE veneers feed, so the same services answer. The host stands in
  * for the port's caller identity and Non-secure window. */
 
+#include "spm_host.h"
 #include "psa/client.h"
 #include "psa_manifest/pid.h"
 
@@ -61,16 +62,19 @@ void wt_platform_panic(void)
 }
 
 int wt_spm_sched_add(wt_ffm_runtime_t* runtime, int32_t partition_id,
-                     wt_spm_sp_entry_fn entry, void* arg)
+                     wt_spm_sp_entry_fn entry, void* arg,
+                     wt_spm_sp_restore_fn restore)
 {
-    (void)runtime; (void)partition_id; (void)entry; (void)arg;
+    (void)runtime; (void)partition_id; (void)entry; (void)arg; (void)restore;
     return WT_FFM_SUCCESS;
 }
 
+#if WT_SPM_BOOT_VALIDATE
 int wt_spm_sched_validate(void)
 {
     return WT_FFM_SUCCESS;
 }
+#endif
 
 int wt_spm_sched_start_all(void)
 {
@@ -296,9 +300,11 @@ int main(void)
 
     printf("WT-FFA-0012 / WT-FFM-0066 (PSA client over FF-A into the FF-M gateway)\n");
 
-    check(wt_ffm_boot_init(&g_manifest) == WT_FFM_SUCCESS,
-          "the neutral boot core initializes from the manifest");
-    wt_ffm_gateway_install();
+    wt_ffm_boot_init();
+    check(wt_spm_host_init(&g_manifest, NULL, NULL) == WT_FFM_SUCCESS &&
+              wt_spm_host_bind(PARTITION_HSM_ID, wt_hsm_relay_dispatch,
+                               NULL) == WT_FFM_SUCCESS,
+          "the relay partition serves SERVICE_HSM");
     wt_hsm_relay_set_submit(test_sha_submit, NULL);
 
     in_vec.base = input;

@@ -181,9 +181,9 @@ static int wt_nvs_head_read(const wt_nvs_context_t* ctx, uint32_t off,
     return rc;
 }
 
-/* 0 with the epoch, WH_ERROR_NOTFOUND if blank, WH_ERROR_ACCESS for a
- * committed copy whose header and backup both fail, else WH_ERROR_ABORTED.
- * The backup stands in only for a damaged header, never for an erased one. */
+/* 0 with the epoch, WH_ERROR_NOTFOUND if blank, WH_ERROR_NOTREADY with the
+ * backup's epoch under an erased header, WH_ERROR_ACCESS for a committed copy
+ * whose header and backup both fail, else WH_ERROR_ABORTED. */
 static int wt_nvs_header(const wt_nvs_context_t* ctx, uint32_t part,
                          uint32_t* epoch, uint8_t* whole)
 {
@@ -205,8 +205,9 @@ static int wt_nvs_header(const wt_nvs_context_t* ctx, uint32_t part,
         backup = wt_nvs_head_read(ctx, off + ctx->part_size - WT_NVS_UNIT,
                                   &magic, epoch);
         if (rc == WH_ERROR_NOTFOUND) {
-            rc = (backup == WH_ERROR_NOTFOUND) ? WH_ERROR_NOTFOUND
-                                               : WH_ERROR_ABORTED;
+            rc = (backup == WH_ERROR_OK) ? WH_ERROR_NOTREADY :
+                 (backup == WH_ERROR_NOTFOUND) ? WH_ERROR_NOTFOUND :
+                 WH_ERROR_ABORTED;
         }
         else if (backup == WH_ERROR_OK) {
             rc = WH_ERROR_OK;
@@ -216,7 +217,8 @@ static int wt_nvs_header(const wt_nvs_context_t* ctx, uint32_t part,
                                                : WH_ERROR_ACCESS;
         }
     }
-    if (rc == WH_ERROR_OK && magic != WT_NVS_MAGIC) {
+    if ((rc == WH_ERROR_OK || rc == WH_ERROR_NOTREADY) &&
+            magic != WT_NVS_MAGIC) {
         rc = WH_ERROR_ABORTED;
     }
     return rc;
@@ -570,6 +572,12 @@ static int wt_nvs_cut_erase(const wt_nvs_context_t* ctx, uint32_t part)
                                WT_NVS_UNIT * WT_NVS_SLOT_UNITS) != WH_ERROR_OK;
 }
 
+static int wt_nvs_backup_only(int other)
+{
+    return (other == WH_ERROR_NOTFOUND || other == WH_ERROR_ABORTED) ?
+           WH_ERROR_OK : WH_ERROR_ABORTED;
+}
+
 int wt_nvs_init(void* c, const void* cf)
 {
     wt_nvs_context_t* ctx = (wt_nvs_context_t*)c;
@@ -579,6 +587,7 @@ int wt_nvs_init(void* c, const void* cf)
     uint32_t size;
     uint8_t whole[2] = {0u, 0u};
     int hdr[2];
+    int first;
     int rc = WH_ERROR_OK;
 
     if (ctx == NULL || cfg == NULL || cfg->cb == NULL) {
@@ -611,6 +620,13 @@ int wt_nvs_init(void* c, const void* cf)
         }
         hdr[0] = wt_nvs_header(ctx, 0u, &epoch[0], &whole[0]);
         hdr[1] = wt_nvs_header(ctx, 1u, &epoch[1], &whole[1]);
+        /* An erase can blank a header above its backup, but only on the
+         * older copy: the backup counts only with no other copy readable. */
+        first = hdr[0];
+        hdr[0] = (hdr[0] == WH_ERROR_NOTREADY) ?
+                 wt_nvs_backup_only(hdr[1]) : hdr[0];
+        hdr[1] = (hdr[1] == WH_ERROR_NOTREADY) ?
+                 wt_nvs_backup_only(first) : hdr[1];
         /* Erases only hit the older copy, so a garbled copy beside a whole
          * one is an erase the cut stopped. */
         if ((hdr[0] == WH_ERROR_ACCESS &&

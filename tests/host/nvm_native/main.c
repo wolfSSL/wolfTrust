@@ -608,6 +608,38 @@ static void test_cut_old_erase(void)
           "a copy with damaged headers and a blank directory is refused");
 }
 
+/* A lone copy whose header unit reads blank opens from its backup; beside
+ * another readable copy, a blank header marks the copy being erased. */
+static void test_blank_header(void)
+{
+    static uint8_t saved[SECTOR];
+    uint8_t b = 0u;
+
+    sim_reset();
+    check(store_open() == WH_ERROR_OK && put(1u, 8u, 0xA1u) == WH_ERROR_OK &&
+          op_compact() == WH_ERROR_OK && g_nvs.active == 1u && part_blank(0u),
+          "blank header store seeded on the second copy");
+    (void)memset(g_mem + SECTOR, 0xFF, WT_NVS_UNIT);
+    check(store_open() == WH_ERROR_OK &&
+          wh_Nvm_Read(&g_nvm, 1u, 0u, 1u, &b) == WH_ERROR_OK && b == 0xA1u &&
+          g_nvs.active == 0u && part_blank(1u),
+          "a lone copy with a blank header opens and is rewritten whole");
+    (void)memcpy(saved, g_mem, SECTOR);
+    check(put(1u, 8u, 0xB1u) == WH_ERROR_OK && op_compact() == WH_ERROR_OK &&
+          g_nvs.active == 1u, "a newer copy compacted beside it");
+    (void)memcpy(g_mem, saved, SECTOR);
+    (void)memset(g_mem, 0xFF, WT_NVS_UNIT);
+    check(store_open() == WH_ERROR_OK && g_nvs.active == 1u &&
+          wh_Nvm_Read(&g_nvm, 1u, 0u, 1u, &b) == WH_ERROR_OK && b == 0xB1u &&
+          part_blank(0u),
+          "beside a readable copy a blank header marks the erased one");
+    (void)memcpy(g_mem, saved, SECTOR);
+    (void)memset(g_mem, 0xFF, WT_NVS_UNIT);
+    (void)memset(g_mem + SECTOR, 0xFF, WT_NVS_UNIT);
+    check(store_open() != WH_ERROR_OK,
+          "two copies with blank headers are refused");
+}
+
 /* A cut after compaction commits but before it erases the older copy leaves
  * two valid copies; boot must erase the older one, not keep it as fallback. */
 static void test_stale_copy(void)
@@ -1032,6 +1064,7 @@ int main(void)
     test_runtime_fault();
     test_stale_copy();
     test_cut_old_erase();
+    test_blank_header();
     test_stale_copy_damaged_header();
     test_backup_header_cut();
     test_source_erase_fail();

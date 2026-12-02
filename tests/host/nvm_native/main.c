@@ -53,6 +53,7 @@ static uint32_t g_ecc_off;
 /* Lie model: the program that brings it to zero lands but reports failure. */
 static int g_lie_left = -1;
 static int g_erase_fail;
+static int g_erase_fail_once;
 /* Set with the lie model: every program after the lie fails, unwritten. */
 static int g_lie_then_fail;
 static int g_prog_fail;
@@ -131,7 +132,8 @@ static int f_erase(void* c, uint32_t off, uint32_t size)
 {
     int cut = cut_now();
 
-    if (g_erase_fail != 0) {
+    if (g_erase_fail != 0 || g_erase_fail_once != 0) {
+        g_erase_fail_once = 0;
         return WH_ERROR_ABORTED;
     }
     if (cut == 1) {
@@ -654,6 +656,22 @@ static void test_blank_header(void)
           "two copies with blank headers are refused");
 }
 
+/* A recovery compaction at boot that stops the store, followed by an allowed
+ * reformat, leaves a store that takes writes again. */
+static void test_format_clears_bad(void)
+{
+    sim_reset();
+    check(store_open() == WH_ERROR_OK && put(1u, 8u, 0xA1u) == WH_ERROR_OK,
+          "format-after-failure store seeded");
+    (void)memset(g_mem + SECTOR - WT_NVS_UNIT, 0xFF, WT_NVS_UNIT);
+    g_erase_fail_once = 1;
+    g_allow_format = 1;
+    check(store_open() == WH_ERROR_OK && g_erase_fail_once == 0 &&
+          put(2u, 8u, 0xB2u) == WH_ERROR_OK,
+          "a reformat after a failed recovery erase leaves a usable store");
+    g_allow_format = 0;
+}
+
 /* A cut after compaction commits but before it erases the older copy leaves
  * two valid copies; boot must erase the older one, not keep it as fallback. */
 static void test_stale_copy(void)
@@ -1145,6 +1163,7 @@ int main(void)
     test_stale_copy();
     test_cut_old_erase();
     test_blank_header();
+    test_format_clears_bad();
     test_stale_copy_damaged_header();
     test_backup_header_cut();
     test_source_erase_fail();

@@ -371,9 +371,11 @@ static int wt_nvs_format(wt_nvs_context_t* ctx)
     if (rc == WH_ERROR_OK) {
         rc = wt_nvs_head_write(ctx, 0u, 0u);
     }
+    /* Both copies are gone, so no earlier failure still stops the store. */
     if (rc == WH_ERROR_OK) {
         ctx->active = 0u;
         ctx->epoch = 0u;
+        ctx->bad = 0u;
         rc = wt_nvs_scan(ctx, 0u);
     }
     return rc;

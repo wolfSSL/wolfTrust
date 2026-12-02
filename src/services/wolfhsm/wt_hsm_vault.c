@@ -136,8 +136,8 @@ static psa_status_t wt_hsm_vault_map_err(int rc);
 #if defined(WT_NVM_STORE_NATIVE)
 #define WT_HSM_VAULT_FLOORS_SET  1U
 
-/* WH_ERROR_OK with a table of the given magic, WH_ERROR_NOTFOUND, or an
- * error for anything else. */
+/* WH_ERROR_OK with a table of the given magic, WT_HSM_SEAL_UNMATCHED when it
+ * is absent or not a valid table, or the store's read error. */
 static int wt_hsm_vault_table_read(whNvmContext* nvm,
                                    wt_hsm_vault_table_t* table,
                                    uint32_t magic)
@@ -147,8 +147,9 @@ static int wt_hsm_vault_table_read(whNvmContext* nvm,
     int rc;
 
     rc = wt_vstore_metadata(nvm, WT_HSM_VAULT_TABLE_ID, &meta);
-    if (rc == WH_ERROR_OK && meta.len != sizeof(*table)) {
-        rc = WH_ERROR_NOTVERIFIED;
+    if (rc == WH_ERROR_NOTFOUND ||
+            (rc == WH_ERROR_OK && meta.len != sizeof(*table))) {
+        rc = WT_HSM_SEAL_UNMATCHED;
     }
     if (rc == WH_ERROR_OK) {
         rc = wt_vstore_read(nvm, WT_HSM_VAULT_TABLE_ID, 0U,
@@ -157,12 +158,12 @@ static int wt_hsm_vault_table_read(whNvmContext* nvm,
     if (rc == WH_ERROR_OK && (table->magic != magic ||
             (magic == WT_HSM_VAULT_TABLE_MAGIC &&
              (table->reserved & ~WT_HSM_VAULT_FLOORS_SET) != 0U))) {
-        rc = WH_ERROR_NOTVERIFIED;
+        rc = WT_HSM_SEAL_UNMATCHED;
     }
     /* A slot above global would let a later seal reuse its counter. */
     for (i = 0U; rc == WH_ERROR_OK && i < WT_HSM_VAULT_ID_COUNT; i++) {
         if (table->slot[i] > table->global) {
-            rc = WH_ERROR_NOTVERIFIED;
+            rc = WT_HSM_SEAL_UNMATCHED;
         }
     }
     return rc;
@@ -1222,13 +1223,8 @@ int wt_hsm_vault_seal_key_add(whNvmContext* nvm, whNvmMetadata* meta,
 int wt_hsm_vault_table_check(whNvmContext* nvm)
 {
     wt_hsm_vault_table_t table;
-    int rc = wt_hsm_vault_table_read(nvm, &table, WT_HSM_VAULT_TABLE_MAGIC);
 
-    /* Absent or not a table; a read error is no evidence of a mismatch. */
-    if (rc == WH_ERROR_NOTFOUND || rc == WH_ERROR_NOTVERIFIED) {
-        rc = WT_HSM_SEAL_UNMATCHED;
-    }
-    return rc;
+    return wt_hsm_vault_table_read(nvm, &table, WT_HSM_VAULT_TABLE_MAGIC);
 }
 
 int wt_hsm_vault_floors_provisioned(void)

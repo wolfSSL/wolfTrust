@@ -95,12 +95,8 @@ static void wt_hsm_seal_zeroize(uint8_t* buf, size_t len)
 
 static void wt_hsm_seal_nonce(uint8_t* nonce, uint64_t counter)
 {
-    (void)memset(nonce, 0, WT_HSM_SEAL_NONCE_LEN);
     (void)memcpy(nonce, &counter, sizeof(counter));
-    nonce[8] = (uint8_t)'W';
-    nonce[9] = (uint8_t)'T';
-    nonce[10] = (uint8_t)'P';
-    nonce[11] = (uint8_t)'S';
+    (void)memcpy(nonce + sizeof(counter), "WTPS", 4U);
 }
 
 int wt_hsm_seal_init(whNvmContext* nvm)
@@ -155,7 +151,7 @@ int wt_hsm_seal_init(whNvmContext* nvm)
     }
     if (rc != WH_ERROR_OK) {
         wt_hsm_seal_zeroize(g_seal_key, sizeof(g_seal_key));
-        return (rc == WT_HSM_SEAL_UNMATCHED) ? rc : -1;
+        return rc;
     }
     g_seal_ready = 1;
     return 0;

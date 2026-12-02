@@ -199,15 +199,15 @@ includes too:
 
 | Profile | Algorithms | STM32H563 Secure flash / RAM |
 | --- | --- | ---: |
-| `tiny` | `small` without ECC in the PSA surface; ECC key imports and generation return `PSA_ERROR_NOT_SUPPORTED` | 79,299 / 39,744 |
-| `small` | `default` with one AEAD, CCM (`WT_AEAD=gcm` swaps it for GCM), and no AES decryption | 82,955 / 39,744 |
-| `default` (default) | P-256 ECDSA (random nonce) and ECDH, AES-GCM, CCM and CTR, SHA-256, HMAC, HKDF | 86,091 / 39,744 |
-| `extended` | The reference guest's set: `default` plus deterministic ECDSA, CBC and ECB, PBKDF2, SP 800-108 counter KDF, TLS 1.2 PRF, CCM* without a tag | 97,813 / 40,768 |
+| `tiny` | `small` without ECC in the PSA surface; ECC key imports and generation return `PSA_ERROR_NOT_SUPPORTED` | 74,383 / 36,380 |
+| `small` | `default` with one AEAD, CCM (`WT_AEAD=gcm` swaps it for GCM), and no AES decryption | 78,007 / 36,380 |
+| `default` (default) | P-256 ECDSA (random nonce) and ECDH, AES-GCM, CCM and CTR, SHA-256, HMAC, HKDF | 81,143 / 36,380 |
+| `extended` | The reference guest's set: `default` plus deterministic ECDSA, CBC and ECB, PBKDF2, SP 800-108 counter KDF, TLS 1.2 PRF, CCM* without a tag | 92,897 / 37,404 |
 
 Every profile but `extended` signs, verifies and agrees keys on wolfPSA's direct
 P-256 path over wolfCrypt's SP code, so `ecc.c` and the multi-precision math
 leave the image; `extended` keeps them for deterministic ECDSA. With
-`WT_AEAD=gcm`, `small` is 84,395 bytes and `tiny` 80,739.
+`WT_AEAD=gcm`, `small` is 79,447 bytes and `tiny` 75,791.
 
 The `tiny` row is the algorithm set alone, `WT_SECURE_PSA_PROFILE=tiny`: the
 attestation key and the vault's keys still use P-256 there.
@@ -218,7 +218,7 @@ big-number code at all ([ECC options](Macros.md#ecc-options)).
 RAM is the Secure RAM the image reserves. The crypto partition's stack is 6 KiB
 in `extended` for `ecc.c`'s ECDSA and 5 KiB in the other profiles, as with
 `WT_SECURE_PSA=0`; its data band grows from 1.5 KiB to `WT_PSA_POOL_BYTES` plus
-1.5 KiB. The opt-out, `WT_SECURE_PSA=0`, is 62,560 / 37,696 bytes. The PSA
+1.5 KiB. The opt-out, `WT_SECURE_PSA=0`, is 57,740 / 34,332 bytes. The PSA
 guest drops from 65,384 to 34,600 bytes of flash; it keeps wolfCrypt only for
 the attestation token verifier.
 
@@ -448,21 +448,21 @@ wolfBoot and Non-secure guest images are not included.
 
 | Engine and profile | `text` | `data` | `bss` | Flash | Secure RAM |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Native, `default` | 86,035 bytes | 56 bytes | 14,528 bytes | 86,091 bytes | 39,744 bytes |
-| Native, `small` | 82,899 bytes | 56 bytes | 14,528 bytes | 82,955 bytes | 39,744 bytes |
-| Native, `default`, `WT_SECURE_PSA_PROFILE=extended` | 97,753 bytes | 60 bytes | 14,528 bytes | 97,813 bytes | 40,768 bytes |
-| Native, `WT_SECURE_PSA=0` | 62,512 bytes | 48 bytes | 12,136 bytes | 62,560 bytes | 37,696 bytes |
-| wolfHSM, default | 90,888 bytes | 56 bytes | 34,488 bytes | 90,944 bytes | 72,316 bytes |
-| wolfHSM over native `WT_SECURE_PSA=0` | 28,376 bytes | 8 bytes | 22,352 bytes | 28,384 bytes | 34,620 bytes |
-| Native, `extended` | 109,620 bytes | 60 bytes | 21,420 bytes | 109,680 bytes | 51,760 bytes |
-| Native, `extended`, `WT_SECURE_PSA=0` | 73,992 bytes | 48 bytes | 16,980 bytes | 74,040 bytes | 46,640 bytes |
-| wolfHSM, `extended` | 102,784 bytes | 56 bytes | 56,180 bytes | 102,840 bytes | 91,800 bytes |
+| Native, `default` | 81,095 bytes | 48 bytes | 12,004 bytes | 81,143 bytes | 36,380 bytes |
+| Native, `small` | 77,959 bytes | 48 bytes | 12,004 bytes | 78,007 bytes | 36,380 bytes |
+| Native, `default`, `WT_SECURE_PSA_PROFILE=extended` | 92,845 bytes | 52 bytes | 12,004 bytes | 92,897 bytes | 37,404 bytes |
+| Native, `WT_SECURE_PSA=0` | 57,700 bytes | 40 bytes | 9,644 bytes | 57,740 bytes | 34,332 bytes |
+| wolfHSM, default | 89,164 bytes | 52 bytes | 33,456 bytes | 89,216 bytes | 72,300 bytes |
+| wolfHSM over native `WT_SECURE_PSA=0` | 31,464 bytes | 12 bytes | 23,812 bytes | 31,476 bytes | 37,968 bytes |
+| Native, `extended` | 104,616 bytes | 52 bytes | 18,892 bytes | 104,668 bytes | 48,392 bytes |
+| Native, `extended`, `WT_SECURE_PSA=0` | 69,116 bytes | 40 bytes | 14,484 bytes | 69,156 bytes | 43,272 bytes |
+| wolfHSM, `extended` | 100,996 bytes | 52 bytes | 55,148 bytes | 101,048 bytes | 91,784 bytes |
 
 ### Stack contribution
 
 The wolfHSM engine adds one server tasklet stack slot per guest. The default
 image has one guest and one 10,496-byte slot (10,240-byte stack plus a
-256-byte underflow guard). The rest of the 34,620-byte Secure RAM difference
+256-byte underflow guard). The rest of the 37,968-byte Secure RAM difference
 is the crypto partition's larger stack (6 KiB instead of 5 KiB; the wolfHSM
 server peaked at 4,856 bytes on it in the 2026-11-25 M33MU runs) and its larger data band (24 KiB
 instead of 1.5 KiB), which holds the server, protocol and per-guest state,

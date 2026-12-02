@@ -17,15 +17,15 @@ options. These are local builds, not published reference figures.
 
 | Image | Flash | Secure RAM |
 | --- | ---: | ---: |
-| wolfTrust Secure runtime, native default | 61,880 bytes | 37,680 bytes |
+| wolfTrust Secure runtime, native default | 57,092 bytes | 34,316 bytes |
 | TF-M v2.3.1 `tfm_s`, level 3 | 79,680 bytes | 45,728 bytes |
 | wolfBoot, STM32L5 secure application handoff | 27,216 bytes | 2,104 bytes |
 | TF-M BL2 (MCUboot, EC-P256) | 38,744 bytes | 27,408 bytes |
-| Chain: wolfBoot + wolfTrust | 89,096 bytes | |
+| Chain: wolfBoot + wolfTrust | 84,308 bytes | |
 | Chain: BL2 + TF-M | 118,424 bytes | |
 
-The wolfTrust runtime is 17,800 bytes smaller in flash and 8,048 bytes smaller
-in Secure RAM; the boot chain is 29,328 bytes smaller in flash. Both RAM
+The wolfTrust runtime is 22,588 bytes smaller in flash and 11,412 bytes smaller
+in Secure RAM; the boot chain is 34,116 bytes smaller in flash. Both RAM
 figures include every partition stack (see Methodology). The bootloader's RAM
 is reused by the runtime, so the RAM figures are not summed. The
 cross-compile workflow fails if any port's native `WT_SECURE_PSA=0` image grows
@@ -45,14 +45,13 @@ The crypto split matches TF-M's: both serve PSA Crypto from a Secure crypto
 partition, which wolfTrust's native default does with `WT_SECURE_PSA=1` (see
 [Crypto Engines](Crypto-Engines.md#psa-crypto-in-the-secure-image-wt_secure_psa1)).
 That default is larger than TF-M in flash. On the STM32H563 the `default`
-profile is 86,091 bytes of flash and 39,744 bytes of Secure RAM: 6,411 bytes
-more flash and 5,984 bytes less RAM than the TF-M image above. The `small` profile (CCM
-as the one AEAD) is the closest to TF-M's Medium set: its crypto stack is
-40,443 bytes against 40,478 for TF-M's Crypto partition and Mbed TLS, where
-`default`'s is 43,567. The rest of the gap is the storage and SPM code
-outside the crypto stack. The
-`WT_SECURE_PSA=0` opt-out, which runs wolfPSA in the Non-secure guest instead,
-stays below the TF-M image in both flash and RAM.
+profile is 81,143 bytes of flash and 36,380 bytes of Secure RAM: 1,463 bytes
+more flash and 9,348 bytes less RAM than the TF-M image above. The `small`
+profile (CCM as the one AEAD) is the closest to TF-M's Medium set: its crypto
+stack is 40,443 bytes against 40,478 for TF-M's Crypto partition and Mbed TLS,
+where `default`'s is 43,567. The rest of the gap is the storage and SPM code
+outside the crypto stack. The `WT_SECURE_PSA=0` opt-out, which runs wolfPSA in
+the Non-secure guest instead, stays below the TF-M image in both flash and RAM.
 
 ### Non-crypto split
 
@@ -67,14 +66,14 @@ management (TF-M's NS agent).
 
 | Category | wolfTrust STM32H563 | TF-M STM32L562 |
 | --- | ---: | ---: |
-| SPM | 10,871 | 7,548 |
-| Storage | 17,096 | 13,156 |
+| SPM | 10,463 | 7,548 |
+| Storage | 12,998 | 13,156 |
 | Attestation | 6,231 | 5,585 |
 | Guest management | 4,720 | 176 |
 | Platform | 4,350 | 9,104 |
-| Runtime, fill, linker | 503 | 1,689 |
-| **Non-crypto total** | **43,771** | **37,258** |
-| Crypto | 45,085 | 42,422 |
+| Runtime, fill, linker | 521 | 1,689 |
+| **Non-crypto total** | **39,283** | **37,258** |
+| Crypto | 44,657 | 42,422 |
 
 ```sh
 make TARGET=stm32h563 WT_ENGINE=native WT_ATTEST_COSE=1 WT_LTO=0 secure-image
@@ -110,9 +109,9 @@ Secure RAM = all RAM the Secure image reserves, partition stacks included
 - wolfTrust: the STM32L562 port, built with its defaults (native engine, LTO,
   one guest): `make TARGET=stm32l562 secure-image` in
   `ghcr.io/wolfssl/wolfboot-ci-m33mu:v1.25`. With `WT_SECURE_PSA=0`, the same
-  defaults give 62,560 bytes of flash and 37,696 bytes of Secure RAM for
-  `TARGET=stm32h563` in this tree; the `WT_SECURE_PSA=1` default gives 86,091
-  and 39,744.
+  defaults give 57,740 bytes of flash and 34,332 bytes of Secure RAM for
+  `TARGET=stm32h563` in this tree; the `WT_SECURE_PSA=1` default gives 81,143
+  and 36,380.
 - wolfBoot: `config/examples/stm32l5-tz-wolftrust.config` (ECC256, SHA256,
   `WOLFBOOT_SECURE_APP=1`).
 - TF-M: v2.3.1, platform `stm/stm32l562e_dk`, `TFM_ISOLATION_LEVEL=3`,

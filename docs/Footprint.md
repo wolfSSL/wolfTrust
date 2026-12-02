@@ -54,13 +54,13 @@ run wolfPSA in the guest. The wolfHSM engine always runs it in the guest.
 
 | Port | Engine | Default flash | Default RAM | `extended` flash | `extended` RAM |
 | --- | --- | ---: | ---: | ---: | ---: |
-| STM32H563 | native | 62,560 | 37,696 | 74,040 | 46,640 |
-| STM32H563 | hsm | 90,944 | 72,316 | 102,840 | 91,800 |
-| MIMXRT700 | native | 62,564 | 42,092 | 74,164 | 51,032 |
-| MIMXRT700 | hsm | 90,952 | 76,708 | 102,968 | 96,192 |
-| MCX N947 | native | 61,132 | 37,892 | 72,676 | 46,832 |
-| MCX N947 | hsm | 89,520 | 72,508 | 101,448 | 91,992 |
-| STM32L562 | native | 61,880 | 37,680 | 73,392 | 46,616 |
+| STM32H563 | native | 57,740 | 34,332 | 69,156 | 43,272 |
+| STM32H563 | hsm | 89,216 | 72,300 | 101,048 | 91,784 |
+| MIMXRT700 | native | 57,904 | 38,732 | 69,408 | 47,672 |
+| MIMXRT700 | hsm | 89,384 | 76,696 | 101,336 | 96,176 |
+| MCX N947 | native | 56,472 | 34,532 | 67,920 | 43,472 |
+| MCX N947 | hsm | 87,920 | 72,496 | 99,816 | 91,976 |
+| STM32L562 | native | 57,092 | 34,316 | 68,476 | 43,256 |
 
 The MIMXRT700 RAM includes its 4 KiB RAM code band (the NSC gateway and the
 NOR program code). The STM32L562 builds the native engine only.
@@ -73,14 +73,14 @@ option is off in the default.
 
 | Option | Adds | Flash / RAM | Speed |
 | --- | --- | ---: | --- |
-| `WT_MAX_GUESTS=2` | A second Non-secure guest, the scheduling between two, and 8 IPC transfers instead of 4 | +2,088 / +4,608 | Adds SAU, MPU and IRQ reprogramming on every guest switch |
-| `WT_FWU=1` | PSA Firmware Update and its 4 KiB stack | +3,296 / +4,316 | None |
+| `WT_MAX_GUESTS=2` | A second Non-secure guest, the scheduling between two, and 8 IPC transfers instead of 4 | +2,120 / +4,612 | Adds SAU, MPU and IRQ reprogramming on every guest switch |
+| `WT_FWU=1` | PSA Firmware Update and its 4 KiB stack | +3,232 / +4,316 | None |
 | `WT_MANIFEST_RUNTIME_CHECK=1` | The boot-time manifest and port-binding validator, with the descriptive manifest it reads | +5,324 / +16 | Adds the validator run at boot |
-| `WT_SHA256_FAST=1` | The unrolled SHA-256 transform | +384 / 0 | Faster guest verification at boot, attestation and the PSA hash service |
-| `WT_WOLFCRYPT_SP_ASM=1 WT_WOLFCRYPT_ARMASM=1` | wolfCrypt's Cortex-M assembly for ECC, AES and SHA-256, and the 9 KiB crypto stack its P-256 verify needs | +8,544 / +4,096 | Faster ECC, AES and SHA-256; the AES uses lookup tables and is not constant time |
-| `WT_ENGINE=hsm` | The wolfHSM server as the crypto engine, with its 6 KiB crypto stack and 24 KiB data band, and the wolfHSM store with its 5 KiB vault stack and 4 KiB vault band | +28,384 / +34,620 | Adds the wolfHSM request layer to each crypto call |
-| `WT_FFM_FORENSICS=1` | The SPM forensic words a debugger reads after a fault | +480 / +104 | None |
-| `extended` profile add-ons | The first four together | +11,480 / +8,944 | As above |
+| `WT_SHA256_FAST=1` | The unrolled SHA-256 transform | +416 / 0 | Faster guest verification at boot, attestation and the PSA hash service |
+| `WT_WOLFCRYPT_SP_ASM=1 WT_WOLFCRYPT_ARMASM=1` | wolfCrypt's Cortex-M assembly for ECC, AES and SHA-256, and the 9 KiB crypto stack its P-256 verify needs | +8,576 / +4,096 | Faster ECC, AES and SHA-256; the AES uses lookup tables and is not constant time |
+| `WT_ENGINE=hsm` | The wolfHSM server as the crypto engine, with its 6 KiB crypto stack and 24 KiB data band, and the wolfHSM store with its 5 KiB vault stack and 4 KiB vault band | +31,476 / +37,968 | Adds the wolfHSM request layer to each crypto call |
+| `WT_FFM_FORENSICS=1` | The SPM and store forensic words a debugger reads after a fault | +768 / +120 | None |
+| `extended` profile add-ons | The first four together | +11,416 / +8,940 | As above |
 
 With the wolfHSM engine, `WT_MAX_GUESTS=2` costs +2,536 bytes of flash and
 +15,148 bytes of RAM, because each guest gets its own server stack.
@@ -183,13 +183,13 @@ Flash is Secure plus application, in bytes; RAM is reserved Secure RAM.
 
 | Port | Engine | PSA flash | TPM 2.0 flash | PKCS#11 flash | PSA RAM | TPM 2.0 RAM | PKCS#11 RAM |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| STM32H563 | native | 121,811 | 131,636 (+8.1%) | 107,832 (-11.5%) | 39,744 | 75,780 | 91,140 |
-| STM32H563 | hsm | 168,896 | 171,756 (+1.7%) | 145,100 (-14.1%) | 72,316 | 112,448 | 127,808 |
-| MIMXRT700 | native | 121,815 | 131,612 (+8.0%) | 107,840 (-11.5%) | 44,140 | 80,176 | 95,536 |
-| MIMXRT700 | hsm | 168,840 | 171,728 (+1.7%) | 145,108 (-14.1%) | 76,708 | 116,840 | 132,200 |
-| MCX N947 | native | 120,351 | 130,180 (+8.2%) | 106,424 (-11.6%) | 39,940 | 75,976 | 91,336 |
-| MCX N947 | hsm | 167,408 | 170,296 (+1.7%) | 143,692 (-14.2%) | 72,508 | 112,640 | 128,000 |
-| STM32L562 | native | 126,944 | 130,960 (+3.2%) | 107,164 (-15.6%) | 37,680 | 75,764 | 91,124 |
+| STM32H563 | native | 116,863 | 126,816 (+8.5%) | 103,044 (-11.8%) | 36,380 | 72,416 | 87,776 |
+| STM32H563 | hsm | 167,168 | 170,028 (+1.7%) | 143,404 (-14.2%) | 72,300 | 112,432 | 127,792 |
+| MIMXRT700 | native | 116,995 | 126,952 (+8.5%) | 103,180 (-11.8%) | 40,780 | 76,816 | 92,176 |
+| MIMXRT700 | hsm | 167,272 | 170,160 (+1.7%) | 143,540 (-14.2%) | 76,696 | 116,828 | 132,188 |
+| MCX N947 | native | 115,563 | 125,520 (+8.6%) | 101,732 (-12.0%) | 36,580 | 72,616 | 87,976 |
+| MCX N947 | hsm | 165,808 | 168,696 (+1.7%) | 142,092 (-14.3%) | 72,496 | 112,628 | 127,988 |
+| STM32L562 | native | 122,156 | 126,172 (+3.3%) | 102,376 (-16.2%) | 34,316 | 72,400 | 87,760 |
 
 The PKCS#11 application is under 8 KB because its proxy links no PSA Crypto
 client. Both interfaces grow the Secure image by the provider (fwTPM or

@@ -337,8 +337,9 @@ metadata size widened first.
   but deleting an object always compacts, then erases the partition it
   leaves. Key objects and ITS values are stored unsealed, so that erase is
   what removes a deleted object's bytes. If it fails, the delete has still
-  committed, the store takes no more writes, and the old bytes stay until a
-  boot erases the partition or, failing that, refuses the store. The wolfHSM
+  committed, the store refuses reads and writes until it is next opened (a
+  boot or a vault restart), and the old bytes stay until that open erases the
+  partition or, failing that, refuses the store. The wolfHSM
   store also rewrites its partition on every delete. Each partition is erased
   once every two deletes, so on flash rated for about 10,000 erase cycles,
   size the store's lifetime by its expected deletes.

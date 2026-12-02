@@ -18,8 +18,8 @@
  * along with this program; if not, see <https://www.gnu.org/licenses/>.
  */
 
-#ifndef WOLFTRUST_VAULT_IPC_H
-#define WOLFTRUST_VAULT_IPC_H
+#ifndef WOLFTRUST_SERVICES_VAULT_IPC_H
+#define WOLFTRUST_SERVICES_VAULT_IPC_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -70,4 +70,4 @@ int wt_svc_dispatch(wt_spm_transport_fn transport, wt_ffm_runtime_t* runtime,
                     int32_t partition_id, wt_svc_handler_fn handler,
                     void* ctx);
 
-#endif /* WOLFTRUST_VAULT_IPC_H */
+#endif /* WOLFTRUST_SERVICES_VAULT_IPC_H */

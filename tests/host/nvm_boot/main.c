@@ -508,7 +508,8 @@ static void test_native_seal_key_lost(void)
           wt_hsm_rollback_enforce(1U) == WT_ROLLBACK_REFUSED &&
           g_quarantined == TEST_GUESTS,
           "SECURED: a table without its seal key seals nothing and launches "
-          "no guest, without a panic");    wt_hsm_set_boot_lifecycle(PSA_LIFECYCLE_ASSEMBLY_AND_TEST);
+          "no guest, without a panic");
+    wt_hsm_set_boot_lifecycle(PSA_LIFECYCLE_ASSEMBLY_AND_TEST);
     check(test_bind() == WH_ERROR_OK &&
           wh_Nvm_GetMetadata(&g_wt_nvm_ctx, key, NULL) == WH_ERROR_OK &&
           wh_Nvm_GetMetadata(&g_wt_nvm_ctx, WT_HSM_VAULT_TABLE_ID, NULL) ==

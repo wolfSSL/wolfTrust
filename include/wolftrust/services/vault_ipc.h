@@ -45,14 +45,15 @@ int wt_svc_write(const wt_svc_t* svc, uint32_t idx, const void* data,
                  size_t len);
 
 /* A Secure Partition's connection to another partition's service. Set
- * restarted when the server restarts; the next call reconnects. */
+ * restarted when the server restarts; the next call reconnects. The fault
+ * path sets it outside the partition's thread, so it is volatile. */
 typedef struct wt_svc_client {
     wt_spm_transport_fn transport;
     wt_ffm_runtime_t*   runtime;
     int32_t             partition_id;
     uint32_t            sid;
     psa_handle_t        handle;
-    uint8_t             restarted;
+    volatile uint8_t    restarted;
 } wt_svc_client_t;
 
 /* Connect if needed and call: in0 and in1 are optional invecs (in1 needs in0),

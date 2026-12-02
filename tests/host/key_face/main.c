@@ -477,6 +477,20 @@ static void test_namespace(void)
                   PSA_SUCCESS && got == sizeof(data) &&
               memcmp(out, data, sizeof(data)) == 0,
           "K6 a key at the same triple leaves the storage object intact");
+    check(g_client->put(TEST_HSM_PARTITION, -9, 0x90ULL, TEST_SIGN_P256, obj,
+                        sizeof(obj)) == PSA_SUCCESS &&
+              wt_hsm_vault_backend.get(TEST_HSM_PARTITION, -9, 0x90ULL, 0U,
+                                       out, sizeof(out), &got) ==
+                  PSA_ERROR_DOES_NOT_EXIST &&
+              wt_hsm_vault_backend.remove(TEST_HSM_PARTITION, -9, 0x90ULL) ==
+                  PSA_ERROR_DOES_NOT_EXIST,
+          "K6 the storage face neither reads nor removes a lone key");
+    check(wt_hsm_vault_backend.set(TEST_HSM_PARTITION, -9, 0x90ULL, 0U, data,
+                                   sizeof(data)) == PSA_SUCCESS &&
+              g_client->get(TEST_HSM_PARTITION, -9, 0x90ULL, TEST_SIGN_P256,
+                            WT_VAULT_KEY_SEL_WHOLE, 0U, out, sizeof(out)) ==
+                  PSA_SUCCESS && memcmp(out, obj, sizeof(obj)) == 0,
+          "K6 a storage write beside a lone key leaves the key intact");
 }
 
 static uint8_t g_big[WT_VAULT_KEY_OBJECT_MAX + 1U];
@@ -570,6 +584,24 @@ static void test_metadata_policy(void)
                   PSA_ERROR_NOT_PERMITTED &&
               wh_Nvm_GetMetadata(&g_store, 0x011DU, &meta) == WH_ERROR_OK,
           "K10 the storage face cannot remove a NONDESTROYABLE object");
+    check(add_raw(0x011CU, WH_NVM_FLAGS_NONMODIFIABLE, -8, 0xD0ULL, 0U,
+                  sizeof(out)) == WH_ERROR_OK &&
+              wt_hsm_vault_backend.set(TEST_HSM_PARTITION, -8, 0xD0ULL, 0U,
+                                       out, sizeof(out)) ==
+                  PSA_ERROR_NOT_PERMITTED &&
+              wt_hsm_vault_backend.remove(TEST_HSM_PARTITION, -8, 0xD0ULL) ==
+                  PSA_ERROR_NOT_PERMITTED &&
+              wh_Nvm_GetMetadata(&g_store, 0x011CU, &meta) == WH_ERROR_OK,
+          "K10 the storage face neither rewrites nor removes a NONMODIFIABLE "
+          "object");
+    check(add_raw(0x011BU, WH_NVM_FLAGS_TRUSTED, -10, 0xE0ULL, 0U,
+                  sizeof(out)) == WH_ERROR_OK &&
+              wt_hsm_vault_backend.set(TEST_HSM_PARTITION, -10, 0xE0ULL, 0U,
+                                       out, sizeof(out)) ==
+                  PSA_ERROR_NOT_PERMITTED &&
+              wt_hsm_vault_backend.remove(TEST_HSM_PARTITION, -10, 0xE0ULL) ==
+                  PSA_ERROR_NOT_PERMITTED,
+          "K10 the storage face neither rewrites nor removes a TRUSTED object");
 }
 
 static void test_restart(void)

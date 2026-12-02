@@ -38,6 +38,7 @@
 #include "wolftrust/rollback.h"
 #include "wolftrust/static_assert.h"
 #include "wolftrust/vault_store.h"
+#include "wolftrust/zeroize.h"
 #include "wolfhsm/wh_nvm.h"
 #if defined(WT_NVM_STORE_NATIVE)
 #include "wolftrust/nvm_native.h"
@@ -101,6 +102,8 @@ static const wt_vault_sealer_t* g_vault_sealer;
  * re-derived from the committed table after every bind or failed write. */
 static uint64_t g_vault_next;
 static uint8_t g_vault_counted;
+/* global of the table last loaded or committed. */
+static uint64_t g_vault_issued;
 #endif
 
 /* Sealed-object staging in the shared keystore trust band. */
@@ -127,16 +130,6 @@ int wt_hsm_vault_init(whNvmContext* nvm)
 void wt_hsm_vault_set_sealer(const wt_vault_sealer_t* sealer)
 {
     g_vault_sealer = sealer;
-}
-
-static void wt_hsm_vault_zeroize(uint8_t* buf, size_t len)
-{
-    volatile uint8_t* p = buf;
-    size_t i;
-
-    for (i = 0U; i < len; i++) {
-        p[i] = 0U;
-    }
 }
 
 static psa_status_t wt_hsm_vault_map_err(int rc);
@@ -178,9 +171,12 @@ static int wt_hsm_vault_table_read(whNvmContext* nvm,
 static psa_status_t wt_hsm_vault_table_load(wt_hsm_vault_table_t* table)
 {
     /* The table is written with the seal key, so it is never absent. */
-    return (wt_hsm_vault_table_read(g_vault_nvm, table,
-                                    WT_HSM_VAULT_TABLE_MAGIC) == WH_ERROR_OK) ?
-           PSA_SUCCESS : PSA_ERROR_STORAGE_FAILURE;
+    if (wt_hsm_vault_table_read(g_vault_nvm, table,
+                                WT_HSM_VAULT_TABLE_MAGIC) != WH_ERROR_OK) {
+        return PSA_ERROR_STORAGE_FAILURE;
+    }
+    g_vault_issued = table->global;
+    return PSA_SUCCESS;
 }
 #else
 static psa_status_t wt_hsm_vault_recover(wt_hsm_vault_table_t* table);
@@ -411,7 +407,7 @@ static psa_status_t wt_hsm_vault_read_sealed(whNvmId id,
     status = g_vault_sealer->unseal(meta->label, WH_NVM_LABEL_LEN, counter,
                                     g_vault_ct, meta->len, g_vault_ct);
     if (status != PSA_SUCCESS) {
-        wt_hsm_vault_zeroize(g_vault_ct, pt_len);
+        wt_forceZero(g_vault_ct, pt_len);
     }
     return status;
 }
@@ -450,7 +446,7 @@ static psa_status_t wt_hsm_vault_recover_live(wt_hsm_vault_table_t* table)
         return PSA_ERROR_STORAGE_FAILURE;
     }
     if (status == PSA_SUCCESS) {
-        wt_hsm_vault_zeroize(g_vault_ct,
+        wt_forceZero(g_vault_ct,
                             (size_t)meta.len - WT_VAULT_SEAL_TAG_LEN);
     }
     else if (status == PSA_ERROR_INVALID_SIGNATURE ||
@@ -540,7 +536,7 @@ static psa_status_t wt_hsm_vault_recover(wt_hsm_vault_table_t* table)
         return status;
     }
     pt_len = (size_t)stage_meta.len - WT_VAULT_SEAL_TAG_LEN;
-    wt_hsm_vault_zeroize(g_vault_ct, pt_len);
+    wt_forceZero(g_vault_ct, pt_len);
     meta = stage_meta;
     meta.id = id;
     meta.flags = WH_NVM_FLAGS_SENSITIVE;
@@ -559,7 +555,7 @@ static psa_status_t wt_hsm_vault_recover(wt_hsm_vault_table_t* table)
         status = wt_hsm_vault_map_err(
             wt_vstore_add(g_vault_nvm, &meta, meta.len, g_vault_ct));
     }
-    wt_hsm_vault_zeroize(g_vault_ct, sizeof(g_vault_ct));
+    wt_forceZero(g_vault_ct, sizeof(g_vault_ct));
     if (status != PSA_SUCCESS) {
         return status;
     }
@@ -717,7 +713,7 @@ static psa_status_t wt_hsm_vault_set(int32_t owner, int32_t sub,
          * and honours WRITE_ONCE before any backend write; the *Checked add
          * enforces the same policy at the NVM layer. */
         if ((wt_hsm_vault_flags_of(meta.label) &
-                (WT_VAULT_FLAG_KEY | WT_VAULT_FLAG_WRITE_ONCE)) != 0U) {
+                WT_VAULT_FLAG_WRITE_ONCE) != 0U) {
             return PSA_ERROR_NOT_PERMITTED;
         }
         replacement =
@@ -750,7 +746,7 @@ static psa_status_t wt_hsm_vault_set(int32_t owner, int32_t sub,
             return status;
         }
         else {
-            wt_hsm_vault_zeroize(
+            wt_forceZero(
                 g_vault_ct, (size_t)meta.len - WT_VAULT_SEAL_TAG_LEN);
         }
     }
@@ -815,7 +811,7 @@ static psa_status_t wt_hsm_vault_set(int32_t owner, int32_t sub,
                 wt_vstore_add(g_vault_nvm, &stage_meta, stage_meta.len,
                               g_vault_ct));
         }
-        wt_hsm_vault_zeroize(g_vault_ct, sizeof(g_vault_ct));
+        wt_forceZero(g_vault_ct, sizeof(g_vault_ct));
         if (status != PSA_SUCCESS) {
             return status;
         }
@@ -832,7 +828,7 @@ static psa_status_t wt_hsm_vault_set(int32_t owner, int32_t sub,
     status = wt_hsm_vault_map_err(
         wt_vstore_add_checked(g_vault_nvm, &meta, store_len, store_data));
     if (store_data == g_vault_ct) {
-        wt_hsm_vault_zeroize(g_vault_ct, sizeof(g_vault_ct));
+        wt_forceZero(g_vault_ct, sizeof(g_vault_ct));
     }
     if (status != PSA_SUCCESS || replacement == 0) {
         return status;
@@ -863,12 +859,6 @@ static psa_status_t wt_hsm_vault_get(int32_t owner, int32_t sub,
     if (status != PSA_SUCCESS) {
         return status;
     }
-    if ((wt_hsm_vault_flags_of(meta.label) & WT_VAULT_FLAG_KEY) != 0U) {
-        /* Key material is never readable through the storage face
-         * (WT-FFM-0046); the NVM NONEXPORTABLE flag enforces the same at
-         * the *Checked layer. */
-        return PSA_ERROR_NOT_PERMITTED;
-    }
     if ((wt_hsm_vault_flags_of(meta.label) & WT_VAULT_FLAG_SEALED) != 0U) {
         if (table.slot[id - WT_HSM_VAULT_ID_BASE] == 0U) {
             /* A sealed object with no live counter is a rolled-back or
@@ -882,7 +872,7 @@ static psa_status_t wt_hsm_vault_get(int32_t owner, int32_t sub,
         }
         pt_len = (size_t)meta.len - WT_VAULT_SEAL_TAG_LEN;
         if (offset > pt_len) {
-            wt_hsm_vault_zeroize(g_vault_ct, pt_len);
+            wt_forceZero(g_vault_ct, pt_len);
             return PSA_ERROR_INVALID_ARGUMENT;
         }
         n = pt_len - offset;
@@ -892,7 +882,7 @@ static psa_status_t wt_hsm_vault_get(int32_t owner, int32_t sub,
         if (n > 0U) {
             (void)memcpy(data, g_vault_ct + offset, n);
         }
-        wt_hsm_vault_zeroize(g_vault_ct, pt_len);
+        wt_forceZero(g_vault_ct, pt_len);
         *out_len = n;
         return PSA_SUCCESS;
     }
@@ -919,10 +909,15 @@ static psa_status_t wt_hsm_vault_get_info(int32_t owner, int32_t sub,
                                           uint64_t uid, wt_vault_info_t* info)
 {
     whNvmMetadata meta;
-    wt_hsm_vault_table_t table;
     psa_status_t status;
+#if defined(WT_NVM_STORE_NATIVE)
+    /* Sizes and flags need no counter table. */
+    status = wt_hsm_vault_lookup(owner, sub, uid, NULL, &meta, NULL);
+#else
+    wt_hsm_vault_table_t table;
 
     status = wt_hsm_vault_open(&table, owner, sub, uid, NULL, &meta, NULL);
+#endif
     if (status != PSA_SUCCESS) {
         return status;
     }
@@ -955,8 +950,7 @@ static psa_status_t wt_hsm_vault_remove(int32_t owner, int32_t sub,
         return status;
     }
     flags = wt_hsm_vault_flags_of(meta.label);
-    if ((flags & WT_VAULT_FLAG_KEY) != 0U ||
-            (flags & WT_VAULT_FLAG_WRITE_ONCE) != 0U) {
+    if ((flags & WT_VAULT_FLAG_WRITE_ONCE) != 0U) {
         return PSA_ERROR_NOT_PERMITTED;
     }
     if ((flags & WT_VAULT_FLAG_SEALED) != 0U) {
@@ -980,7 +974,7 @@ static psa_status_t wt_hsm_vault_remove(int32_t owner, int32_t sub,
                     id, &meta, table.slot[id - WT_HSM_VAULT_ID_BASE]) ==
                     PSA_SUCCESS) {
             /* The original object survived intact, so cancel the deletion. */
-            wt_hsm_vault_zeroize(
+            wt_forceZero(
                 g_vault_ct, (size_t)meta.len - WT_VAULT_SEAL_TAG_LEN);
             table.reserved = 0U;
             if (wt_hsm_vault_table_store(&table) != PSA_SUCCESS) {
@@ -1008,36 +1002,18 @@ static void wt_hsm_vault_table_meta(whNvmMetadata* meta)
 }
 
 /* Commit a table: alone, paired with obj (both visible or neither), or in the
- * compaction that drops drop. issued never goes down. */
+ * compaction that drops drop. The caller has checked the object's stored
+ * policy flags; global never goes below the last committed table's. */
 static psa_status_t wt_hsm_vault_commit(whNvmMetadata* obj,
                                         const uint8_t* data,
                                         wt_hsm_vault_table_t* table,
                                         whNvmId drop)
 {
     whNvmMetadata meta;
-    uint64_t issued = 0U;
     int rc;
 
-    rc = wt_vstore_read(g_vault_nvm, WT_HSM_VAULT_TABLE_ID,
-                        (whNvmSize)offsetof(wt_hsm_vault_table_t, global),
-                        (whNvmSize)sizeof(issued), (uint8_t*)&issued);
-    if (rc == WH_ERROR_OK && table->global < issued) {
+    if (table->global < g_vault_issued) {
         return PSA_ERROR_STORAGE_FAILURE;
-    }
-    if (rc == WH_ERROR_NOTFOUND) {
-        rc = WH_ERROR_OK;
-    }
-    if (rc == WH_ERROR_OK && obj != NULL) {
-        rc = wt_vstore_policy(g_vault_nvm, obj->id,
-                              WH_NVM_FLAGS_NONMODIFIABLE);
-        rc = (rc == WH_ERROR_NOTFOUND) ? WH_ERROR_OK : rc;
-    }
-    if (rc == WH_ERROR_OK && drop != WH_NVM_ID_INVALID) {
-        rc = wt_vstore_policy(g_vault_nvm, drop, WH_NVM_FLAGS_NONMODIFIABLE |
-                                                 WH_NVM_FLAGS_NONDESTROYABLE);
-    }
-    if (rc != WH_ERROR_OK) {
-        return wt_hsm_vault_map_err(rc);
     }
     wt_hsm_vault_table_meta(&meta);
     if (drop != WH_NVM_ID_INVALID) {
@@ -1051,6 +1027,9 @@ static psa_status_t wt_hsm_vault_commit(whNvmMetadata* obj,
     else {
         rc = wt_vstore_add(g_vault_nvm, &meta, meta.len,
                            (const uint8_t*)table);
+    }
+    if (rc == WH_ERROR_OK) {
+        g_vault_issued = table->global;
     }
     return wt_hsm_vault_map_err(rc);
 }
@@ -1084,10 +1063,12 @@ static psa_status_t wt_hsm_vault_set(int32_t owner, int32_t sub,
     }
     status = wt_hsm_vault_open(&table, owner, sub, uid, &id, &meta, &free_id);
     if (status == PSA_SUCCESS) {
-        /* A storage SET must never overwrite a key object (WT-FFM-0046),
-         * and honours WRITE_ONCE before any backend write. */
+        /* WRITE_ONCE and the stored policy flags hold before any write. The
+         * lookup never matches a key object (WT-FFM-0046). */
         if ((wt_hsm_vault_flags_of(meta.label) &
-                (WT_VAULT_FLAG_KEY | WT_VAULT_FLAG_WRITE_ONCE)) != 0U) {
+                WT_VAULT_FLAG_WRITE_ONCE) != 0U ||
+                (meta.flags & (WH_NVM_FLAGS_NONMODIFIABLE |
+                               WH_NVM_FLAGS_TRUSTED)) != 0U) {
             return PSA_ERROR_NOT_PERMITTED;
         }
     }
@@ -1154,7 +1135,7 @@ static psa_status_t wt_hsm_vault_set(int32_t owner, int32_t sub,
     if (sealed == 0) {
         if (table.slot[slot] == 0U) {
             return wt_hsm_vault_map_err(
-                wt_vstore_add_checked(g_vault_nvm, &meta, meta.len, data));
+                wt_vstore_add(g_vault_nvm, &meta, meta.len, data));
         }
         table.slot[slot] = 0U;
         return wt_hsm_vault_commit(&meta, data, &table, WH_NVM_ID_INVALID);
@@ -1170,7 +1151,7 @@ static psa_status_t wt_hsm_vault_set(int32_t owner, int32_t sub,
         status = wt_hsm_vault_commit(&meta, g_vault_ct, &table,
                                      WH_NVM_ID_INVALID);
     }
-    wt_hsm_vault_zeroize(g_vault_ct, sizeof(g_vault_ct));
+    wt_forceZero(g_vault_ct, sizeof(g_vault_ct));
     if (status != PSA_SUCCESS) {
         g_vault_counted = 0U;
     }
@@ -1191,14 +1172,16 @@ static psa_status_t wt_hsm_vault_remove(int32_t owner, int32_t sub,
         return status;
     }
     if ((wt_hsm_vault_flags_of(meta.label) &
-            (WT_VAULT_FLAG_KEY | WT_VAULT_FLAG_WRITE_ONCE)) != 0U) {
+            WT_VAULT_FLAG_WRITE_ONCE) != 0U ||
+            (meta.flags & (WH_NVM_FLAGS_NONMODIFIABLE |
+                           WH_NVM_FLAGS_NONDESTROYABLE |
+                           WH_NVM_FLAGS_TRUSTED)) != 0U) {
         return PSA_ERROR_NOT_PERMITTED;
     }
     slot = id - WT_HSM_VAULT_ID_BASE;
     if (table.slot[slot] == 0U &&
             (wt_hsm_vault_flags_of(meta.label) & WT_VAULT_FLAG_SEALED) == 0U) {
-        return wt_hsm_vault_map_err(
-            wt_vstore_destroy_checked(g_vault_nvm, 1U, &id));
+        return wt_hsm_vault_map_err(wt_vstore_destroy(g_vault_nvm, 1U, &id));
     }
     /* One compaction drops the object and clears its counter, so it needs no
      * space beyond the live set and a full store can still delete. */

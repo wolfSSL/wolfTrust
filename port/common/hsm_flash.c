@@ -39,6 +39,14 @@
 #include "wolftrust/zeroize.h"
 #include "wolftrust/services/fwu_service.h"
 #include "wolfhsm/wh_error.h"
+#if defined(WT_NVM_STORE_NATIVE)
+#include "wolftrust/nvm_native.h"
+
+/* Each native-store record is one unit the flash programs once. */
+WT_STATIC_ASSERT(WT_FLASH_PROGRAM_UNIT <= WT_NVS_UNIT &&
+                 (WT_NVS_UNIT % WT_FLASH_PROGRAM_UNIT) == 0u,
+                 "WT_FLASH_PROGRAM_UNIT must divide the native store unit");
+#endif
 
 #if defined(WOLFHSM_CFG_FLASH_UNIT_SIZE)
 /* The wolfHSM store writes whole units; the device's program unit divides it. */

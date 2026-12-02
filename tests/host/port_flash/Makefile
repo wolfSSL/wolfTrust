@@ -68,6 +68,15 @@ run:
 
 run-one: $(TEST_BIN)
 	$(TEST_BIN)
+	$(CC) $(CFLAGS) -DWT_TARGET_BUILD -DWT_NVM_STORE_NATIVE -fsyntax-only \
+		$(ROOT)/port/common/hsm_flash.c
+	printf '#include "memory_map.h"\n#undef WT_FLASH_PROGRAM_UNIT\n#define WT_FLASH_PROGRAM_UNIT 32u\n' \
+		> $(BUILD_DIR)/unit32.h
+	! $(CC) $(CFLAGS) -DWT_TARGET_BUILD -DWT_NVM_STORE_NATIVE -fsyntax-only \
+		-include $(BUILD_DIR)/unit32.h $(ROOT)/port/common/hsm_flash.c \
+		2>$(BUILD_DIR)/unit32.log
+	grep -q 'WT_FLASH_PROGRAM_UNIT <= WT_NVS_UNIT' $(BUILD_DIR)/unit32.log
+	@echo 'PASS: a program unit over the native store unit fails the build'
 
 $(BUILD_DIR):
 	mkdir -p $@

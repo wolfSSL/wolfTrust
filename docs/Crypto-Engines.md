@@ -297,7 +297,10 @@ the running engine fails closed rather than adopting a new one.
 
 Each of the two NVM partitions holds a header, a directory of 32 slots, a
 data area, and a backup copy of the header in its last unit. Every record is a
-whole 16-byte unit that the flash programs once.
+whole 16-byte unit that the flash programs once. The build refuses a port
+whose flash program unit (`WT_FLASH_PROGRAM_UNIT`) does not divide 16 bytes,
+such as a 32-byte flash word; such a port needs the format's unit and
+metadata size widened first.
 
 - A slot is its metadata (two units), the object's data in the data area, and
   a commit unit and its twin, programmed last. Only a slot with an intact

@@ -656,19 +656,32 @@ static void test_blank_header(void)
           "two copies with blank headers are refused");
 }
 
-/* A recovery compaction at boot that stops the store, followed by an allowed
- * reformat, leaves a store that takes writes again. */
-static void test_format_clears_bad(void)
+/* A boot whose newest copy reads but whose upkeep erase fails refuses the
+ * store for now, even where a reformat is allowed, and keeps its objects. */
+static void test_readable_kept(void)
 {
+    uint8_t b = 0u;
+
     sim_reset();
     check(store_open() == WH_ERROR_OK && put(1u, 8u, 0xA1u) == WH_ERROR_OK,
-          "format-after-failure store seeded");
+          "readable store seeded");
     (void)memset(g_mem + SECTOR - WT_NVS_UNIT, 0xFF, WT_NVS_UNIT);
     g_erase_fail_once = 1;
     g_allow_format = 1;
-    check(store_open() == WH_ERROR_OK && g_erase_fail_once == 0 &&
+    check(store_open() != WH_ERROR_OK && g_erase_fail_once == 0,
+          "a failed rewrite erase refuses the store rather than reformat it");
+    check(store_open() == WH_ERROR_OK &&
+          wh_Nvm_Read(&g_nvm, 1u, 0u, 1u, &b) == WH_ERROR_OK && b == 0xA1u &&
           put(2u, 8u, 0xB2u) == WH_ERROR_OK,
-          "a reformat after a failed recovery erase leaves a usable store");
+          "the next boot opens the rewritten copy with its objects");
+    g_erase_fail = 1;
+    check(op_compact() == WH_ERROR_OK && !part_blank(g_nvs.active ^ 1u),
+          "a compaction leaves its old copy unerased");
+    g_erase_fail = 0;
+    g_erase_fail_once = 1;
+    check(store_open() != WH_ERROR_OK && store_open() == WH_ERROR_OK &&
+          wh_Nvm_Read(&g_nvm, 1u, 0u, 1u, &b) == WH_ERROR_OK && b == 0xA1u,
+          "a stale copy that will not erase refuses the store, then opens");
     g_allow_format = 0;
 }
 
@@ -1163,7 +1176,7 @@ int main(void)
     test_stale_copy();
     test_cut_old_erase();
     test_blank_header();
-    test_format_clears_bad();
+    test_readable_kept();
     test_stale_copy_damaged_header();
     test_backup_header_cut();
     test_source_erase_fail();

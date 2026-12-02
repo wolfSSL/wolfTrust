@@ -371,11 +371,9 @@ static int wt_nvs_format(wt_nvs_context_t* ctx)
     if (rc == WH_ERROR_OK) {
         rc = wt_nvs_head_write(ctx, 0u, 0u);
     }
-    /* Both copies are gone, so no earlier failure still stops the store. */
     if (rc == WH_ERROR_OK) {
         ctx->active = 0u;
         ctx->epoch = 0u;
-        ctx->bad = 0u;
         rc = wt_nvs_scan(ctx, 0u);
     }
     return rc;
@@ -591,6 +589,7 @@ int wt_nvs_init(void* c, const void* cf)
     uint8_t whole[2] = {0u, 0u};
     int hdr[2];
     int first;
+    int readable = 0;
     int rc = WH_ERROR_OK;
 
     if (ctx == NULL || cfg == NULL || cfg->cb == NULL) {
@@ -648,6 +647,7 @@ int wt_nvs_init(void* c, const void* cf)
                     epoch[0] != epoch[1]) {
                 rc = wt_nvs_scan(ctx, ctx->active);
             }
+            readable = (rc == WH_ERROR_OK);
             /* Erase any other copy: a stale one, or one whose header program
              * was cut and could later read valid with a higher epoch. */
             if (rc == WH_ERROR_OK) {
@@ -675,7 +675,7 @@ int wt_nvs_init(void* c, const void* cf)
         }
         /* Never fall back to an older copy: only an explicit reformat
          * recovers a store whose newest state cannot be read. */
-        if (rc != WH_ERROR_OK && cfg->may_format != NULL &&
+        if (rc != WH_ERROR_OK && readable == 0 && cfg->may_format != NULL &&
                 cfg->may_format() != 0) {
             rc = wt_nvs_format(ctx);
         }

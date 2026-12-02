@@ -1487,7 +1487,7 @@ def hw_block_checks(ctx, block):
                 word("the object survived the reset and refused set/remove (stage 2)", "g0sym.g_write_once_stage@boot2", eq="00000002")]
     if block == "mcxn_secure_side":
         return [word("ROM flash API reached from the SVC gate, last status 0", "sym.g_wt_rom_flash_last_status", eq="00000000"),
-                word("wolfHSM flash backend last error 0", "sym.g_wt_flash_last_error", eq="00000000", absent_ok=True),
+                word("wolfHSM flash backend last error 0", "sym.g_wt_flash_last_error", eq="00000000"),
                 word("the ELS served every RND_REQ", "sym.g_wt_els_errors", eq="00000000"),
                 word("the vault's first state phrase is programmed", "nvm.phrase", ne="ffffffff"),
                 word("an erased phrase reads as 0xFF through the bus", "nvm.blank", eq="ffffffff"),
@@ -1522,8 +1522,10 @@ def plan(port, scenario, engine="native", env="emulator", guests=2):
         # A bare-metal breakpoint with no debugger would fault on silicon.
         r["guest_flags"] = " ".join(f for f in r["guest_flags"].split()
                                     if f != "WT_M33MU_EXPECT_BKPT=1")
-        r["secure"] = (r["secure"] + " " + row["hw_secure"]).strip()
-        extra = list(PORTS[port]["def"].get("hardware", {}).get("extra_blocks", []))
+        hw = PORTS[port]["def"].get("hardware", {})
+        r["secure"] = " ".join(f for f in (r["secure"], row["hw_secure"],
+                                           hw.get("secure", "")) if f)
+        extra = list(hw.get("extra_blocks", []))
         blocks = ["hw_chain"] + list(row["hw_blocks"]) + extra
         absent = hardware_caps_absent(port)
         r["missing"] = [c for c in row["hw_requires"] if c in absent]

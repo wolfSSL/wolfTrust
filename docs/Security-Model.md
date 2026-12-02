@@ -341,9 +341,10 @@ unsealed data uses the same transaction and retires the old seal counter on
 commit. If the recovery copy is missing or invalid, the live object is kept
 only if it authenticates under the committed counter; otherwise that object
 is discarded and its counter retired. Other objects remain available.
-The vault requires wolfHSM's
-`wh_NvmFlash` backend, including its capacity and compaction callbacks, and
-rejects incompatible backends at initialization. The flash HAL may be supplied
+Over the wolfHSM store
+the vault requires the `wh_NvmFlash` backend, including its capacity and
+compaction callbacks, and rejects incompatible backends at initialization;
+the native engine's default store is wolfTrust's own (`nvm_native.c`). The flash HAL may be supplied
 by the target port or the host RAM simulator.
 
 Vault storage rejects its reserved key-object type. In the native engine,

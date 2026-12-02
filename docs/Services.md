@@ -77,17 +77,19 @@ crypto partition's keystore object door. Each storage object is indexed by:
 This lets ITS and Protected Storage forward a guest's stamped client ID without
 allowing either front end to escape its own vault namespace.
 
-The vault uses the wolfHSM NVM object-store library and checked operations for
-write-once and object-metadata policy in both engines. Storage calls cannot
-create, read, or overwrite the reserved key-object type. The vault also serves
-a keystore object door (`WT_VAULT_OP_NVM_*`) to the crypto partition alone:
-the crypto engine's persistent key objects live in the vault's store, but the
-crypto partition reaches them only through this FF-M service, which admits only
-wolfHSM keystore ids and key-flagged vault objects and never the directory,
-seal key, rollback table, or a storage front end's objects. The crypto
-partition is confined to that door: every other vault request from it (storage,
-`WT_VAULT_OP_KEY_*`, `RANDOM`) returns `PSA_ERROR_NOT_PERMITTED`, and keys are
-managed behind `SERVICE_HSM`.
+The vault keeps its objects in one NVM store: wolfTrust's native store by
+default in the native engine, or wolfHSM's NVM object store in the hsm engine
+and with `WT_NVM_STORE=wolfhsm`. Over either store it applies the write-once
+and object-metadata policy itself. Storage calls cannot create, read, or
+overwrite the reserved key-object type. The crypto engine's persistent key
+objects live in the vault's store, and the crypto partition alone reaches them
+through a keystore interface: the key face (`WT_VAULT_OP_KEY_PUT/GET/DEL`) in
+the native engine, or the keystore object door (`WT_VAULT_OP_NVM_*`) in the hsm
+engine, which admits only wolfHSM keystore ids and key-flagged vault objects.
+Neither reaches the directory, seal key, rollback table, or a storage front
+end's objects. The crypto partition is confined to that interface: every other
+vault request from it (storage, `RANDOM`) returns `PSA_ERROR_NOT_PERMITTED`,
+and keys are managed behind `SERVICE_HSM`.
 
 ## Internal Trusted Storage
 

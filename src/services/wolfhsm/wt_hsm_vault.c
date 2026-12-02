@@ -148,7 +148,7 @@ static int wt_hsm_vault_table_read(whNvmContext* nvm,
 
     rc = wt_vstore_metadata(nvm, WT_HSM_VAULT_TABLE_ID, &meta);
     if (rc == WH_ERROR_OK && meta.len != sizeof(*table)) {
-        rc = WH_ERROR_ABORTED;
+        rc = WH_ERROR_NOTVERIFIED;
     }
     if (rc == WH_ERROR_OK) {
         rc = wt_vstore_read(nvm, WT_HSM_VAULT_TABLE_ID, 0U,
@@ -157,12 +157,12 @@ static int wt_hsm_vault_table_read(whNvmContext* nvm,
     if (rc == WH_ERROR_OK && (table->magic != magic ||
             (magic == WT_HSM_VAULT_TABLE_MAGIC &&
              (table->reserved & ~WT_HSM_VAULT_FLOORS_SET) != 0U))) {
-        rc = WH_ERROR_ABORTED;
+        rc = WH_ERROR_NOTVERIFIED;
     }
     /* A slot above global would let a later seal reuse its counter. */
     for (i = 0U; rc == WH_ERROR_OK && i < WT_HSM_VAULT_ID_COUNT; i++) {
         if (table->slot[i] > table->global) {
-            rc = WH_ERROR_ABORTED;
+            rc = WH_ERROR_NOTVERIFIED;
         }
     }
     return rc;
@@ -1208,7 +1208,7 @@ int wt_hsm_vault_seal_key_add(whNvmContext* nvm, whNvmMetadata* meta,
     rc = wt_vstore_available(nvm, NULL, &objects, NULL, &reclaim);
     if (rc == WH_ERROR_OK &&
             (uint32_t)objects + (uint32_t)reclaim != WT_NVS_SLOTS) {
-        rc = WH_ERROR_ABORTED;
+        rc = WT_HSM_SEAL_UNMATCHED;
     }
     if (rc == WH_ERROR_OK) {
         (void)memset(&table, 0, sizeof(table));
@@ -1223,8 +1223,13 @@ int wt_hsm_vault_seal_key_add(whNvmContext* nvm, whNvmMetadata* meta,
 int wt_hsm_vault_table_check(whNvmContext* nvm)
 {
     wt_hsm_vault_table_t table;
+    int rc = wt_hsm_vault_table_read(nvm, &table, WT_HSM_VAULT_TABLE_MAGIC);
 
-    return wt_hsm_vault_table_read(nvm, &table, WT_HSM_VAULT_TABLE_MAGIC);
+    /* Absent or not a table; a read error is no evidence of a mismatch. */
+    if (rc == WH_ERROR_NOTFOUND || rc == WH_ERROR_NOTVERIFIED) {
+        rc = WT_HSM_SEAL_UNMATCHED;
+    }
+    return rc;
 }
 
 int wt_hsm_vault_floors_provisioned(void)

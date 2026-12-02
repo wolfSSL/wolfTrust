@@ -106,10 +106,10 @@ int wt_nvm_vault_bind(void)
         wt_vault_service_set_nvm_backend(&wt_hsm_vault_nvm_backend);
 #endif
 #if defined(WT_NVM_STORE_NATIVE)
-        /* A store holding the seal key without its table, or the reverse,
-         * is reformatted only while the lifecycle allows it. */
+        /* Only a store holding the seal key without its table, or the
+         * reverse, is reformatted, and only while the lifecycle allows it. */
         rc = wt_hsm_seal_init(&g_wt_nvm_ctx);
-        if (rc != 0 && wt_nvm_reformat_allowed() != 0 &&
+        if (rc == WT_HSM_SEAL_UNMATCHED && wt_nvm_reformat_allowed() != 0 &&
                 wt_hsm_flash_format() == 0 &&
                 wt_nvm_store_bind() == WH_ERROR_OK &&
                 wt_hsm_vault_init(&g_wt_nvm_ctx) == 0) {

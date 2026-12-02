@@ -119,7 +119,7 @@ int wt_hsm_seal_init(whNvmContext* nvm)
     rc = wt_vstore_metadata(nvm, WT_HSM_SEAL_KEY_ID, &meta);
     if (rc == WH_ERROR_OK) {
         if (meta.len != WT_HSM_SEAL_KEY_LEN) {
-            rc = -1;
+            rc = WT_HSM_SEAL_UNMATCHED;
         }
         else {
             rc = wt_vstore_read(nvm, WT_HSM_SEAL_KEY_ID, 0U,
@@ -155,7 +155,7 @@ int wt_hsm_seal_init(whNvmContext* nvm)
     }
     if (rc != WH_ERROR_OK) {
         wt_hsm_seal_zeroize(g_seal_key, sizeof(g_seal_key));
-        return -1;
+        return (rc == WT_HSM_SEAL_UNMATCHED) ? rc : -1;
     }
     g_seal_ready = 1;
     return 0;

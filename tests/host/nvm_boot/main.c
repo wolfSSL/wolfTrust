@@ -57,7 +57,35 @@ whNvmContext g_wt_nvm_ctx;
 static uint8_t g_flash_memory[RAMSIM_SIZE];
 static whFlashRamsimCfg g_ramsim_cfg;
 static whFlashRamsimCtx g_ramsim_ctx;
-static const whFlashCb g_ramsim_cb[1] = {WH_FLASH_RAMSIM_CB};
+static int g_fail_key_reads;
+static uint8_t g_key_bytes[32];
+
+/* Fails any flash read that would return the seal key. */
+static int test_flash_read(void* c, uint32_t off, uint32_t size,
+                           uint8_t* data)
+{
+    int rc = whFlashRamsim_Read(c, off, size, data);
+
+    if (rc == WH_ERROR_OK && g_fail_key_reads != 0 &&
+            size >= sizeof(g_key_bytes) &&
+            memcmp(data, g_key_bytes, sizeof(g_key_bytes)) == 0) {
+        rc = WH_ERROR_ABORTED;
+    }
+    return rc;
+}
+
+static const whFlashCb g_ramsim_cb[1] = {{
+    .Init          = whFlashRamsim_Init,
+    .Cleanup       = whFlashRamsim_Cleanup,
+    .PartitionSize = whFlashRamsim_PartitionSize,
+    .WriteLock     = whFlashRamsim_WriteLock,
+    .WriteUnlock   = whFlashRamsim_WriteUnlock,
+    .Read          = test_flash_read,
+    .Program       = whFlashRamsim_Program,
+    .Erase         = whFlashRamsim_Erase,
+    .Verify        = whFlashRamsim_Verify,
+    .BlankCheck    = whFlashRamsim_BlankCheck,
+}};
 static whNvmFlashConfig g_nvm_flash_cfg;
 static whNvmFlashContext g_nvm_flash_ctx;
 static const whNvmCb g_nvm_cb[1] = {WH_NVM_FLASH_CB};
@@ -480,7 +508,47 @@ static void test_native_seal_key_lost(void)
           wt_hsm_rollback_enforce(1U) == WT_ROLLBACK_REFUSED &&
           g_quarantined == TEST_GUESTS,
           "SECURED: a table without its seal key seals nothing and launches "
-          "no guest, without a panic");
+          "no guest, without a panic");    wt_hsm_set_boot_lifecycle(PSA_LIFECYCLE_ASSEMBLY_AND_TEST);
+    check(test_bind() == WH_ERROR_OK &&
+          wh_Nvm_GetMetadata(&g_wt_nvm_ctx, key, NULL) == WH_ERROR_OK &&
+          wh_Nvm_GetMetadata(&g_wt_nvm_ctx, WT_HSM_VAULT_TABLE_ID, NULL) ==
+              WH_ERROR_OK,
+          "ASSEMBLY_AND_TEST: a table without its key is reformatted to both");
+}
+
+/* A seal key that cannot be read proves no mismatch, so even a provisioning
+ * lifecycle keeps the store rather than reformatting it. */
+static void test_native_seal_read_error(void)
+{
+    uint32_t avail = 0U;
+    whNvmId before = 0U;
+    whNvmId after = 0U;
+    int rc;
+
+    wt_hsm_set_boot_lifecycle(PSA_LIFECYCLE_ASSEMBLY_AND_TEST);
+    check(test_nvm_up() == 0 && test_bind() == WH_ERROR_OK &&
+          wt_hsm_vault_backend.set(5, -1, 1U, 0U, (const uint8_t*)"x", 1U) ==
+              PSA_SUCCESS &&
+          wh_Nvm_Read(&g_wt_nvm_ctx, WT_HSM_SEAL_KEY_ID, 0U,
+                      (whNvmSize)sizeof(g_key_bytes), g_key_bytes) ==
+              WH_ERROR_OK &&
+          wh_Nvm_GetAvailable(&g_wt_nvm_ctx, &avail, &before, NULL, NULL) ==
+              WH_ERROR_OK,
+          "a provisioned store holds an object beside the key and table");
+    g_fail_key_reads = 1;
+    g_quarantined = 0U;
+    rc = test_bind();
+    g_fail_key_reads = 0;
+    check(rc == WH_ERROR_OK && wh_Nvm_GetAvailable(&g_wt_nvm_ctx, &avail,
+                                                   &after, NULL, NULL) ==
+              WH_ERROR_OK && after == before &&
+          wt_hsm_vault_backend.set(6, -1, 1U, WT_VAULT_FLAG_SEALED,
+                                   (const uint8_t*)"x", 1U) ==
+              PSA_ERROR_NOT_SUPPORTED &&
+          wt_hsm_rollback_enforce(1U) == WT_ROLLBACK_REFUSED &&
+          g_quarantined == TEST_GUESTS,
+          "a seal key read error keeps the store and launches no guest");
+    wt_forceZero(g_key_bytes, sizeof(g_key_bytes));
 }
 
 /* A populated store whose header carries the WNV1 magic. */
@@ -570,6 +638,7 @@ int main(void)
 #if defined(WT_NVM_STORE_NATIVE)
     test_native_seal_pair();
     test_native_seal_key_lost();
+    test_native_seal_read_error();
     test_native_wnv1_refused();
     test_native_floors_kept();
     test_native_floors_unrecorded();

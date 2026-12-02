@@ -235,11 +235,14 @@ void wt_hsm_vault_set_sealer(const wt_vault_sealer_t* sealer);
  * WT_HSM_SEAL_KEY_ID (generated on first boot, NONEXPORTABLE and immutable).
  * Only linked into builds that carry wolfCrypt. */
 int wt_hsm_seal_init(struct whNvmContext_t* nvm);
+/* wt_hsm_seal_init's result for a store holding the seal key without its
+ * counter table, or the reverse: the one failure a reformat may clear. */
+#define WT_HSM_SEAL_UNMATCHED (-2)
 
 #if defined(WT_NVM_STORE_NATIVE)
 /* Native store: the seal key and the vault's counter table exist together or
- * not at all. seal_key_add creates both on a blank store; table_check
- * proves the table is present. */
+ * not at all. seal_key_add creates both on a blank store; table_check proves
+ * the table is present. Each returns WT_HSM_SEAL_UNMATCHED when they differ. */
 int wt_hsm_vault_seal_key_add(struct whNvmContext_t* nvm,
                               whNvmMetadata* meta, const uint8_t* key);
 int wt_hsm_vault_table_check(struct whNvmContext_t* nvm);

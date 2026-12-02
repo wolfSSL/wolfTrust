@@ -73,10 +73,9 @@ int wt_native_submit(void* submit_ctx, int32_t client_id, const uint8_t* req,
                      size_t req_len, uint8_t* resp, size_t resp_cap,
                      size_t* resp_len);
 
-/* wolfCrypt key-op backend over vault NVM objects (WT-FFM-0046): private
- * material is stored SENSITIVE + NONEXPORTABLE in the vault and is copied
- * through the keystore door only into the crypto partition, which computes
- * on it and never exports it. */
+/* wolfCrypt key ops over vault key objects (WT-FFM-0046): private material
+ * is SENSITIVE + NONEXPORTABLE and reaches only the crypto partition, through
+ * the vault's key face; that partition computes on it and never exports it. */
 struct wt_vault_keystore;
 int wt_hsm_keyvault_init(const struct wt_vault_keystore* store);
 

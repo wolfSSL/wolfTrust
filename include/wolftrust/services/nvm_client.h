@@ -55,7 +55,7 @@ void wt_nvm_client_vault_restarted(wt_nvm_client_t* client);
 
 /* The crypto partition's own client and NVM context (this module's data,
  * placed in that partition's band): bind them, then hand the context to the
- * engine (wt_hsm_bind_nvm / wt_native_bind_nvm). */
+ * engine (wt_hsm_bind_nvm). */
 int wt_nvm_client_bind_partition(wt_spm_transport_fn transport,
                                  wt_ffm_runtime_t* runtime,
                                  int32_t partition_id, uint32_t vault_sid);

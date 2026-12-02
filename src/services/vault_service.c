@@ -436,7 +436,8 @@ static psa_status_t wt_vault_keystore_serve(const wt_svc_t* svc,
     return status;
 }
 
-/* The retired NVM door ops land in the key face's NOT_SUPPORTED default. */
+/* Retired NVM door ops reach the key face, which refuses them: their header
+ * fails its size check, and a key-face header hits NOT_SUPPORTED. */
 #define WT_VAULT_KEYSTORE_FIRST WT_VAULT_OP_NVM_GET_AVAILABLE
 #define WT_VAULT_KEYSTORE_LAST  WT_VAULT_OP_KEY_DEL
 #endif

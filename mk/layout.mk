@@ -81,7 +81,7 @@ WT_SP_CRYPTO_STACK_SIZE ?= $(strip $(if $(filter extended,$(or $(WT_SECURE_PSA_P
     0x00001800u,0x00001400u))
 endif
 # The native NVM store keeps a small index and the vault unseals in place;
-# its measured vault stack peak is 2,728 B.
+# its measured vault stack peak is 2,784 B.
 WT_NVM_STORE ?= $(if $(or $(filter hsm,$(WT_ENGINE)),$(filter 1,$(WT_ENGINE_HSM))),wolfhsm,native)
 ifeq ($(WT_NVM_STORE),native)
 WT_SP_VAULT_DATA_SIZE ?= 0x700

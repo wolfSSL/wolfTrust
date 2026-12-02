@@ -481,7 +481,7 @@ int main(void)
     check(status == PSA_ERROR_INVALID_ARGUMENT,
           "undersized request header refused");
 
-    /* The vault has no key face: every WT_VAULT_OP_KEY_* op is refused. */
+    /* The retired key ops, KEY_GENERATE through KEY_DECRYPT, are refused. */
     (void)memset(&key_req, 0, sizeof(key_req));
     key_req.uid = 0x11ULL;
     key_vec[0].base = &key_req;
@@ -497,7 +497,7 @@ int main(void)
             key_refused = 0;
         }
     }
-    check(key_refused, "every key-face op is refused with NOT_SUPPORTED");
+    check(key_refused, "every retired key op is refused with NOT_SUPPORTED");
 
     if (wt_spm_host_close(TEST_CLIENT_A, handle_a) != WT_FFM_SUCCESS ||
             wt_spm_host_close(TEST_CLIENT_B, handle_b) !=

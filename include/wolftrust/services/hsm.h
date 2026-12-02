@@ -254,10 +254,9 @@ int wt_hsm_vault_floors_mark(void);
 #endif
 extern const wt_vault_sealer_t wt_hsm_sealer;
 
-/* Shared vault directory helpers (wt_hsm_vault.c) for confined backends:
- * label-addressed lookup over the vault NVM id window, and the label
- * make/flags codec. whNvmMetadata is an untagged typedef, so wh_common.h
- * must be included for the real type. */
+/* Vault directory helpers: lookup sees storage objects only (key objects go
+ * through wt_hsm_vault_keystore), plus the label codec. whNvmMetadata needs
+ * wh_common.h for its real type. */
 psa_status_t wt_hsm_vault_lookup(int32_t owner, int32_t sub, uint64_t uid,
                                  whNvmId* out_id, whNvmMetadata* out_meta,
                                  whNvmId* out_free_id);
@@ -282,9 +281,8 @@ psa_status_t wt_hsm_vault_reserve_object(whNvmSize len);
 int wt_hsm_vault_rng_init(void);
 psa_status_t wt_hsm_vault_random(uint8_t* out, size_t len);
 
-/* Store-parameterised twins of the directory helpers, for a backend bound to
- * a store other than the vault's own (the crypto partition's IPC-backed
- * context). */
+/* Twins of the directory helpers above over a given store, which the boot
+ * rollback floor and the host tests use. */
 psa_status_t wt_hsm_vault_lookup_in(struct whNvmContext_t* nvm,
                                     int32_t owner, int32_t sub, uint64_t uid,
                                     whNvmId* out_id, whNvmMetadata* out_meta,

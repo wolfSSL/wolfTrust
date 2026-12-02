@@ -270,10 +270,9 @@ static psa_status_t wt_hsm_vault_reserve(uint32_t need_size,
 }
 #endif
 
-/* Object-add reservation for the native key backend: reserve the object's
- * bytes plus the counter-table headroom, and two directory entries (the add
- * plus one kept free) so a later sealed write's counter-table create always
- * has a slot (WT-FFM-0048). Exported for keyvault.c. */
+/* Reserve the object's bytes plus the counter-table headroom, and two
+ * directory entries (the add plus one kept free) so a later sealed write's
+ * table create always has a slot (WT-FFM-0048). */
 psa_status_t wt_hsm_vault_reserve_object_in(whNvmContext* nvm, whNvmSize len)
 {
     if (nvm == NULL) {

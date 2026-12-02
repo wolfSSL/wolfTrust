@@ -62,6 +62,7 @@ static int g_blank_filled;
 static uint32_t g_programs;
 static uint32_t g_erases;
 static uint32_t g_fail_program_after = 0xFFFFFFFFu;
+static int g_corrupt_next;
 static uint32_t g_fail_erase_after = 0xFFFFFFFFu;
 
 static void fa_fill_blank(void)
@@ -127,6 +128,10 @@ int fa_program(uintptr_t s_addr, const uint8_t* src, uint32_t size)
     for (i = 0u; i < size; i += FA_UNIT) {
         r->programmed[(offset + i) / FA_UNIT] = 1u;
     }
+    if (g_corrupt_next != 0) {
+        g_corrupt_next = 0;
+        r->bytes[offset] = 0u;
+    }
     return FA_OK;
 }
 
@@ -179,6 +184,11 @@ void fa_fail_programs_after(uint32_t count)
 void fa_fail_erases_after(uint32_t count)
 {
     g_fail_erase_after = count;
+}
+
+void fa_corrupt_next_program(void)
+{
+    g_corrupt_next = 1;
 }
 
 uint32_t fa_programs(void)

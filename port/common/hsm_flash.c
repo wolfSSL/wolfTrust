@@ -459,32 +459,6 @@ static int wt_fwu_ensure_erased(uint32_t offset, uint32_t size)
     return 0;
 }
 
-/* The staged bytes read back through the checked read, never the mapped
- * array, so an ECC event is a failed write rather than a corrupt candidate. */
-static int wt_fwu_readback_matches(uint32_t offset, const uint8_t *data,
-                                   uint32_t size)
-{
-    uint8_t flash_data[WT_FLASH_PROGRAM_UNIT];
-    uint32_t checked = 0u;
-    int same = 1;
-
-    while (same != 0 && checked < size) {
-        uint32_t chunk = size - checked;
-
-        if (chunk > (uint32_t)sizeof(flash_data)) {
-            chunk = (uint32_t)sizeof(flash_data);
-        }
-        if (wt_hsm_flash_read(&g_fwu_flash_ctx, offset + checked, chunk,
-                              flash_data) != WH_ERROR_OK ||
-                memcmp(flash_data, data + checked, chunk) != 0) {
-            same = 0;
-        }
-        checked += chunk;
-    }
-    wt_forceZero(flash_data, sizeof(flash_data));
-    return same;
-}
-
 static int wt_fwu_backend_begin(void *ctx)
 {
     (void)ctx;
@@ -511,11 +485,10 @@ static int wt_fwu_backend_write(void *ctx, uint32_t offset,
     if (wt_fwu_ensure_erased(offset, size) != 0) {
         return -1;
     }
+    /* Program reads back what it wrote through the checked read, never the
+     * mapped array, so an ECC event is a failed write. */
     if (wt_hsm_flash_program(&g_fwu_flash_ctx, offset, size, data) !=
             WH_ERROR_OK) {
-        return -1;
-    }
-    if (!wt_fwu_readback_matches(offset, data, size)) {
         return -1;
     }
     g_fwu_written_end = offset + size;
@@ -543,9 +516,7 @@ static int wt_fwu_backend_arm(void *ctx, uint32_t image_size,
         return -1;
     }
     if (wt_hsm_flash_program(&g_fwu_flash_ctx, block_off,
-                             (uint32_t)sizeof(block), block) != WH_ERROR_OK ||
-            !wt_fwu_readback_matches(block_off, block,
-                                     (uint32_t)sizeof(block))) {
+                             (uint32_t)sizeof(block), block) != WH_ERROR_OK) {
         /* A partially programmed trigger must not survive a failed arm. */
         (void)wt_fwu_backend_disarm(NULL);
         return -1;

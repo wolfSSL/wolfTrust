@@ -555,6 +555,18 @@ static void case_fwu_failures(void)
     check(be->begin(NULL) == 0 && be->write(NULL, 0u, hdr, HEADER) == 0 &&
               be->verify(NULL, HEADER, &version) != 0,
           "a header without the magic is refused");
+    fwu_header(hdr, 16u, 3u);
+    check(be->begin(NULL) == 0, "begin");
+    fa_corrupt_next_program();
+    check(be->write(NULL, 0u, hdr, HEADER) != 0,
+          "a program that reports success but lands wrong fails the write");
+    check(be->begin(NULL) == 0 && be->write(NULL, 0u, hdr, HEADER) == 0,
+          "the candidate stages again");
+    fa_corrupt_next_program();
+    check(be->arm(NULL, HEADER, 3u) != 0 &&
+              fa_blank(FWU_BASE + FWU_SIZE - WT_FWU_TRAILER_SIZE,
+                       WT_FWU_TRAILER_SIZE) == FA_OK,
+          "a trigger that lands wrong fails the arm and is erased");
 }
 
 static void case_conf_nvm_sync(void)

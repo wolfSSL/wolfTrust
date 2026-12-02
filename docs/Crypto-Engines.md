@@ -330,6 +330,13 @@ metadata size widened first.
   lost floor table is never taken for a first boot. The wolfHSM store keeps
   no such record: on it, a lost floor table reads as a first boot and the
   floors start again from the running versions.
+- A write appends and compacts only when the 32 slots or the data area fill,
+  but a delete always compacts, which erases the partition it leaves. Key
+  objects and ITS values are stored unsealed, and that erase is what removes
+  a deleted object's bytes, so no delete leaves them readable in flash. The
+  wolfHSM store also rewrites its partition on every delete. Each partition
+  is erased once every two deletes, so on flash rated for about 10,000 erase
+  cycles, size the store's lifetime by its expected deletes.
 - A power cut leaves either the state before the operation or the state after
   it. A slot torn by the cut is dropped by the next write, which first
   compacts.

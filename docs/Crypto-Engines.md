@@ -298,10 +298,11 @@ device would launch no guest.
 Likewise, a device in any lifecycle whose native store cannot open, or whose
 seal key or counter table cannot be used, keeps its Secure services up and
 launches no guest, so the failure stays observable instead of becoming a
-reset loop. Only a seal key
-without its counter table, or the reverse, is reformatted, and only while
-provisioning is allowed. A missing seal key refuses sealed writes and reads; a
-missing or unreadable counter table fails every ITS and PS read and write.
+reset loop. Only a seal key without its counter table or the reverse, a seal
+key of the wrong length, or a malformed counter table is reformatted, and
+only while provisioning is allowed. A missing seal key refuses sealed writes
+and reads; a missing or unreadable counter table fails every ITS and PS read
+and write.
 Choose the engine and the store at provisioning time and keep them for the
 device's life.
 

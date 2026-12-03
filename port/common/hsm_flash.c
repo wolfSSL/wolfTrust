@@ -352,12 +352,15 @@ static int wt_hsm_flash_op(void *context, int op, uint32_t offset,
         rc = wt_port_flash_erase(cfg->base + offset, size);
         stage = 0x05u;
     }
-    else {
+    else if (op == WT_SPM_KS_FLASH_BLANKCHECK) {
         rc = wt_port_flash_blank_check(cfg->base + offset, size);
         if (rc == WH_ERROR_NOTBLANK) {
             return rc;
         }
         stage = 0x07u;
+    }
+    else {
+        return wt_hsm_flash_refuse(WH_ERROR_BADARGS, 0x02u, offset);
     }
     rc = wt_hsm_flash_result(rc, stage, offset);
     if (rc == WH_ERROR_OK && op == WT_SPM_KS_FLASH_PROGRAM) {

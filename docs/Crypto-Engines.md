@@ -362,7 +362,7 @@ step of an add, a replace, a destroy and a compaction, and checks that the
 store recovers to the old or the new state. `tests/host/vault_txn` cuts the
 paired seal-key and counter-table commit the same way, and
 `tests/host/key_face` covers the vault key operations and their policy
-refusals. The vault, PS, ITS, keystore and rollback suites run over both
+refusals. The vault, PS, ITS, key face and rollback suites run over both
 stores.
 
 | Source | Role |

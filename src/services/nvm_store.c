@@ -30,8 +30,12 @@
 
 #include "wolfhsm/wh_error.h"
 #include "wolfhsm/wh_nvm.h"
-#include "wolfhsm/wh_nvm_flash.h"
 #include "wolfhsm/wh_lock.h"
+#if defined(WT_NVM_STORE_NATIVE)
+#include "wolftrust/nvm_native.h"
+#else
+#include "wolfhsm/wh_nvm_flash.h"
+#endif
 
 #include "wolftrust/types.h"
 #include "wolftrust/sync/mutex.h"
@@ -48,29 +52,54 @@
 #endif
 
 /* -------------------------------------------------------------------------
- * The vault's NVM state (one instance, serialised by g_wt_nvm_lock_mutex).
+ * The vault's NVM state (one instance; the wolfHSM store serialises it with
+ * g_wt_nvm_lock_mutex, the native store is reached only by the vault).
  * ---------------------------------------------------------------------- */
 whNvmContext             g_wt_nvm_ctx;
+#if defined(WT_NVM_STORE_NATIVE)
+static wt_nvs_context_t  g_nvm_flash_ctx;
+static const whNvmCb     g_nvm_flash_cb[1] = {WT_NVS_CB};
+typedef wt_nvs_config_t  wt_nvm_backend_config_t;
+#else
 static whNvmFlashContext g_nvm_flash_ctx;
+static const whNvmCb     g_nvm_flash_cb[1] = {WH_NVM_FLASH_CB};
+typedef whNvmFlashConfig wt_nvm_backend_config_t;
+#endif
 
-static const whNvmCb   g_nvm_flash_cb[1] = {WH_NVM_FLASH_CB};
-
+#if !defined(WT_NVM_STORE_NATIVE)
 /* g_wt_hsm_lock_cb (wt_hsm_lock.c) dispatches acquire/release to the
  * SPM-owned g_wt_nvm_lock_mutex (nvm_boot.c). */
 static whLockConfig g_nvm_lock_cfg;
 extern const whLockCb g_wt_hsm_lock_cb; /* defined in wt_hsm_lock.c */
+#endif
 
 int wt_nvm_store_bind(void)
 {
-    whNvmFlashConfig nvm_flash_cfg;
-    whNvmConfig      nvm_cfg;
+    wt_nvm_backend_config_t nvm_flash_cfg;
+#if defined(WT_NVM_STORE_NATIVE)
+    int                     rc;
+#else
+    whNvmConfig             nvm_cfg;
+#endif
 
     (void)memset(&g_nvm_flash_ctx, 0, sizeof(g_nvm_flash_ctx));
     (void)memset(&nvm_flash_cfg, 0, sizeof(nvm_flash_cfg));
     nvm_flash_cfg.cb      = &g_wt_hsm_flash_cb;
     nvm_flash_cfg.context = wt_hsm_flash_context();
     nvm_flash_cfg.config  = wt_hsm_flash_config();
+#if defined(WT_NVM_STORE_NATIVE)
+    nvm_flash_cfg.may_format = wt_nvm_reformat_allowed;
 
+    /* The vault calls the native store directly (vault_store.h): no lock. */
+    (void)memset(&g_wt_nvm_ctx, 0, sizeof(g_wt_nvm_ctx));
+    g_wt_nvm_ctx.cb      = (whNvmCb *)g_nvm_flash_cb;
+    g_wt_nvm_ctx.context = &g_nvm_flash_ctx;
+    rc = wt_nvs_init(&g_nvm_flash_ctx, &nvm_flash_cfg);
+    if (g_nvm_flash_ctx.formatted != 0u) {
+        wt_nvm_mark_reformatted();
+    }
+    return rc;
+#else
     g_nvm_lock_cfg.cb      = &g_wt_hsm_lock_cb;
     g_nvm_lock_cfg.context = &g_wt_nvm_lock_mutex;
     g_nvm_lock_cfg.config  = NULL;
@@ -83,6 +112,7 @@ int wt_nvm_store_bind(void)
     nvm_cfg.lockConfig = &g_nvm_lock_cfg;
 
     return wh_Nvm_Init(&g_wt_nvm_ctx, &nvm_cfg);
+#endif
 }
 
 void wt_nvm_store_pin(void)
@@ -92,8 +122,10 @@ void wt_nvm_store_pin(void)
      * (WT-FFM-0011); data fields (directory, state) stay partition-owned. */
     g_wt_nvm_ctx.cb           = (whNvmCb *)g_nvm_flash_cb;
     g_wt_nvm_ctx.context      = &g_nvm_flash_ctx;
+#if !defined(WT_NVM_STORE_NATIVE)
     g_wt_nvm_ctx.lock.cb      = &g_wt_hsm_lock_cb;
     g_wt_nvm_ctx.lock.context = &g_wt_nvm_lock_mutex;
+#endif
     g_nvm_flash_ctx.cb    = &g_wt_hsm_flash_cb;
     g_nvm_flash_ctx.flash = wt_hsm_flash_context();
 }
@@ -108,8 +140,10 @@ int wt_nvm_store_pin_probe(void)
      * correct with no yield (WT-FFM-0011). */
     g_wt_nvm_ctx.cb           = (whNvmCb *)sentinel;
     g_wt_nvm_ctx.context      = sentinel;
+#if !defined(WT_NVM_STORE_NATIVE)
     g_wt_nvm_ctx.lock.cb      = (const whLockCb *)sentinel;
     g_wt_nvm_ctx.lock.context = sentinel;
+#endif
     g_nvm_flash_ctx.cb        = (const whFlashCb *)sentinel;
     g_nvm_flash_ctx.flash     = sentinel;
 
@@ -117,8 +151,10 @@ int wt_nvm_store_pin_probe(void)
 
     if (g_wt_nvm_ctx.cb != (whNvmCb *)g_nvm_flash_cb ||
             g_wt_nvm_ctx.context != (void *)&g_nvm_flash_ctx ||
+#if !defined(WT_NVM_STORE_NATIVE)
             g_wt_nvm_ctx.lock.cb != &g_wt_hsm_lock_cb ||
             g_wt_nvm_ctx.lock.context != (void *)&g_wt_nvm_lock_mutex ||
+#endif
             g_nvm_flash_ctx.cb != &g_wt_hsm_flash_cb ||
             g_nvm_flash_ctx.flash != wt_hsm_flash_context()) {
         return 0;

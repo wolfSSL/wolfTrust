@@ -184,6 +184,15 @@ else
 # wolfCrypt dependency (and its WOLF_CRYPTO_CB requirement).
 HSM_DEFS_SECURE += -DWT_ENGINE_NATIVE=1 -DWOLFHSM_CFG_NO_CRYPTO
 endif
+ifneq ($(words $(WT_NVM_STORE))/$(filter native wolfhsm,$(WT_NVM_STORE)),1/$(WT_NVM_STORE))
+$(error unsupported WT_NVM_STORE='$(WT_NVM_STORE)' (want native or wolfhsm))
+endif
+ifeq ($(WT_ENGINE)/$(WT_NVM_STORE),hsm/native)
+$(error WT_NVM_STORE=native requires WT_ENGINE=native)
+endif
+ifeq ($(WT_NVM_STORE),native)
+HSM_DEFS_SECURE += -DWT_NVM_STORE_NATIVE=1
+endif
 
 ifeq ($(WT_ATTEST_COSE),1)
 # Every claim text string is a Secure-flash constant, so encode skips UTF-8.
@@ -501,6 +510,10 @@ ifeq ($(WT_ENGINE),native)
 WOLFHSM_SECURE_SRCS := $(filter %/wh_nvm.c %/wh_nvm_flash.c %/wh_flash_unit.c \
     %/wh_lock.c %/wh_utils.c %/wh_keyid.c,$(WOLFHSM_SECURE_SRCS))
 endif
+ifeq ($(WT_NVM_STORE),native)
+WOLFHSM_SECURE_SRCS := $(filter-out %/wh_nvm_flash.c %/wh_flash_unit.c \
+    %/wh_nvm.c %/wh_lock.c,$(WOLFHSM_SECURE_SRCS))
+endif
 
 WOLFCRYPT_SECURE_SRCS := \
     $(WOLFSSL_DIR)/wolfcrypt/src/aes.c \
@@ -591,7 +604,7 @@ WT_SECURE_EXTRA_SRCS := \
     $(ROOT)/src/services/nvm_boot.c \
     $(ROOT)/src/services/boot_handoff.c \
     $(ROOT)/src/services/hsm_relay_service.c \
-    $(ROOT)/src/services/nvm_client.c \
+    $(ROOT)/src/services/vault_ipc.c \
     $(ROOT)/src/services/storage_service.c \
     $(ROOT)/src/services/vault_service.c
 
@@ -599,16 +612,26 @@ ifeq ($(WT_FWU),1)
 WT_SECURE_EXTRA_SRCS += $(ROOT)/src/services/fwu_service.c \
     $(ROOT)/src/arch/common/fwu_ops.c
 endif
+ifeq ($(WT_NVM_STORE),native)
+WT_SECURE_EXTRA_SRCS := $(filter-out %/wolfhsm/wt_hsm_lock.c,\
+    $(WT_SECURE_EXTRA_SRCS))
+WT_SECURE_EXTRA_SRCS += $(ROOT)/src/services/nvm_native.c
+endif
 
 # Engine split: wt_hsm.c drives the wolfHSM server (hsm engine only); the
 # native engine dispatches wolfCrypt directly behind the same SERVICE_HSM
-# door and keeps the server-free vault/seal/lock glue over the shared store.
+# door and keeps the server-free vault and seal glue (plus the lock glue on
+# the wolfHSM store).
+ifeq ($(WT_ENGINE),hsm)
+WT_SECURE_EXTRA_SRCS += $(ROOT)/src/services/nvm_client.c
+endif
 ifeq ($(WT_ENGINE),native)
 WT_SECURE_EXTRA_SRCS := $(filter-out %/wolfhsm/wt_hsm.c,$(WT_SECURE_EXTRA_SRCS))
 WT_SECURE_EXTRA_SRCS += \
     $(ROOT)/src/services/native/crypto_native.c \
     $(ROOT)/src/services/native/native_wire.c \
-    $(ROOT)/src/services/native/keyvault.c
+    $(ROOT)/src/services/native/keyvault.c \
+    $(ROOT)/src/services/native/key_client.c
 endif
 
 WT_PSA_SIZE_VARS := WT_PSA_POOL_BYTES WT_PSA_KEY_SLOTS WT_PSA_OP_SLOTS

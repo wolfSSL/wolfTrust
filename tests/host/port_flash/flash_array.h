@@ -39,6 +39,8 @@ int fa_erase(uintptr_t s_addr, uint32_t size);
 int fa_blank(uintptr_t s_addr, uint32_t size);
 void fa_fail_programs_after(uint32_t count);
 void fa_fail_erases_after(uint32_t count);
+/* The next program reports success but leaves its first byte zero. */
+void fa_corrupt_next_program(void);
 uint32_t fa_programs(void);
 uint32_t fa_erases(void);
 uint32_t fa_sector_erases(uintptr_t s_addr);

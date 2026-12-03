@@ -42,6 +42,7 @@ include ../vendor_c99.mk
 _WT_SRCS := \
     $(ROOT)/src/ffm_domain.c \
     $(ROOT)/src/spm_gate.c \
+    $(ROOT)/src/services/vault_ipc.c \
     $(ROOT)/src/services/vault_service.c \
     $(ROOT)/src/services/wolfhsm/wt_hsm_vault.c \
     $(ROOT)/src/services/wolfhsm/wt_hsm_seal.c \
@@ -71,6 +72,12 @@ _WC_SRCS := \
     $(WOLFSSL)/wolfcrypt/src/asn.c      \
     $(WOLFSSL)/wolfcrypt/src/coding.c   \
     $(WOLFSSL)/wolfcrypt/src/misc.c
+
+CFLAGS += -I$(ROOT)/tests/host/support
+ifeq ($(NVM_STORE),native)
+CFLAGS += -DWT_NVM_STORE_NATIVE=1
+_WT_SRCS += $(ROOT)/src/services/nvm_native.c
+endif
 
 _TEST_SRCS := main.c
 

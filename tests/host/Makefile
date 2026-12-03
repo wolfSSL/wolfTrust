@@ -48,7 +48,14 @@ UNIT_SUITES := domain manifest manifest_ports lifecycle monitor guest_verify rol
     vault_service storage_service ps_service keystore_ipc negatives qcbor_shim \
     fwu_service runtime_verify psa_ffm_client psa_storage_client vnet_relay \
     psa_headers nvm_boot conf_nvm_sync fwu_restore spm_start layout_config boot_seed \
-    manifest_render port_flash h5_rng fabric_sau ns_entry_scrub footprint_classify spm_core
+    manifest_render port_flash h5_rng fabric_sau ns_entry_scrub footprint_classify spm_core \
+    nvm_native key_face vault_txn
+# Suites that also run over the native NVM store (NVM_STORE=native).
+NVM_NATIVE_SUITES := vault_service nvm_boot ps_service storage_service \
+    negatives psa_storage_client native_wire key_face
+# Each loop runs every unit suite, then each native-store variant as
+# suite@native.
+RUN_ENTRIES = $(UNIT_SUITES) $(addsuffix @native,$(NVM_NATIVE_SUITES))
 # A registered port's own suites (tests/host/<soc>_*/) run without a shared edit.
 UNIT_SUITES += $(filter-out $(UNIT_SUITES),$(patsubst %/Makefile,%,$(wildcard \
     $(addsuffix _*/Makefile,$(notdir $(patsubst %/port.json,%,$(wildcard ../../port/*/port.json)))))))
@@ -67,13 +74,15 @@ print-suites:
 
 test:
 	@set -e -o pipefail; mkdir -p "$$(dirname "$(LOG_FILE)")"; : > "$(LOG_FILE)"; \
-	for suite in $(UNIT_SUITES); do \
-		suite_log="$(BUILD_ROOT)/logs/$(TEST_KIND)-$$suite.log"; \
-		echo "RUN: $(TEST_KIND)/$$suite"; \
-		echo "RUN: $(TEST_KIND)/$$suite" >> "$(LOG_FILE)"; \
+	for entry in $(RUN_ENTRIES); do \
+		suite=$${entry%@native}; store=; tag=$$suite; \
+		[ "$$suite" = "$$entry" ] || { store=NVM_STORE=native; tag=$$suite-nvm-native; }; \
+		suite_log="$(BUILD_ROOT)/logs/$(TEST_KIND)-$$tag.log"; \
+		echo "RUN: $(TEST_KIND)/$$tag"; \
+		echo "RUN: $(TEST_KIND)/$$tag" >> "$(LOG_FILE)"; \
 		if [ "$(VERBOSE)" = "1" ]; then \
-			if $(MAKE) $(SUBMAKE_FLAGS) -C $$suite clean run \
-				CC="$(CC)" BUILD_DIR="$(BUILD_ROOT)/$$suite" \
+			if $(MAKE) $(SUBMAKE_FLAGS) -C $$suite clean run $$store \
+				CC="$(CC)" BUILD_DIR="$(BUILD_ROOT)/$$tag" \
 				EXTRA_CFLAGS="$(EXTRA_CFLAGS)" \
 				2>&1 | tee "$$suite_log"; then \
 				status=0; \
@@ -81,8 +90,8 @@ test:
 				status=$${PIPESTATUS[0]}; \
 			fi; \
 		else \
-			if $(MAKE) $(SUBMAKE_FLAGS) -C $$suite clean run \
-				CC="$(CC)" BUILD_DIR="$(BUILD_ROOT)/$$suite" \
+			if $(MAKE) $(SUBMAKE_FLAGS) -C $$suite clean run $$store \
+				CC="$(CC)" BUILD_DIR="$(BUILD_ROOT)/$$tag" \
 				EXTRA_CFLAGS="$(EXTRA_CFLAGS)" \
 				> "$$suite_log" 2>&1; then \
 				status=0; \
@@ -92,10 +101,10 @@ test:
 		fi; \
 		cat "$$suite_log" >> "$(LOG_FILE)"; \
 		if [ $$status -ne 0 ]; then \
-			echo "FAIL: $(TEST_KIND)/$$suite"; cat "$$suite_log"; exit 1; \
+			echo "FAIL: $(TEST_KIND)/$$tag"; cat "$$suite_log"; exit 1; \
 		fi; \
 		grep '^PASS:' "$$suite_log" || true; \
-		echo "PASS: $(TEST_KIND)/$$suite"; \
+		echo "PASS: $(TEST_KIND)/$$tag"; \
 	done
 	@echo "PASS: $(TEST_KIND)/all"; echo "LOG: $(LOG_FILE)"
 ifneq ($(TEST_KIND),vault-ccm)
@@ -119,21 +128,23 @@ test-sanitize: LOG_FILE=$(BUILD_ROOT)/logs/sanitizer.log
 
 test-sanitize:
 	@set -e -o pipefail; mkdir -p "$$(dirname "$(LOG_FILE)")"; : > "$(LOG_FILE)"; \
-	for suite in $(UNIT_SUITES); do \
-		suite_log="$(BUILD_ROOT)/logs/sanitizer-$$suite.log"; \
-		echo "RUN: sanitizer/$$suite"; \
-		echo "RUN: sanitizer/$$suite" >> "$(LOG_FILE)"; \
+	for entry in $(RUN_ENTRIES); do \
+		suite=$${entry%@native}; store=; tag=$$suite; \
+		[ "$$suite" = "$$entry" ] || { store=NVM_STORE=native; tag=$$suite-nvm-native; }; \
+		suite_log="$(BUILD_ROOT)/logs/sanitizer-$$tag.log"; \
+		echo "RUN: sanitizer/$$tag"; \
+		echo "RUN: sanitizer/$$tag" >> "$(LOG_FILE)"; \
 		if [ "$(VERBOSE)" = "1" ]; then \
-			if $(MAKE) $(SUBMAKE_FLAGS) -C $$suite clean sanitize \
-				BUILD_DIR="$(BUILD_ROOT)/sanitize/$$suite" \
+			if $(MAKE) $(SUBMAKE_FLAGS) -C $$suite clean sanitize $$store \
+				BUILD_DIR="$(BUILD_ROOT)/sanitize/$$tag" \
 				2>&1 | tee "$$suite_log"; then \
 				status=0; \
 			else \
 				status=$${PIPESTATUS[0]}; \
 			fi; \
 		else \
-			if $(MAKE) $(SUBMAKE_FLAGS) -C $$suite clean sanitize \
-				BUILD_DIR="$(BUILD_ROOT)/sanitize/$$suite" \
+			if $(MAKE) $(SUBMAKE_FLAGS) -C $$suite clean sanitize $$store \
+				BUILD_DIR="$(BUILD_ROOT)/sanitize/$$tag" \
 				> "$$suite_log" 2>&1; then \
 				status=0; \
 			else \
@@ -142,9 +153,9 @@ test-sanitize:
 		fi; \
 		cat "$$suite_log" >> "$(LOG_FILE)"; \
 		if [ $$status -ne 0 ]; then \
-			echo "FAIL: sanitizer/$$suite"; cat "$$suite_log"; exit 1; \
+			echo "FAIL: sanitizer/$$tag"; cat "$$suite_log"; exit 1; \
 		fi; \
-		echo "PASS: sanitizer/$$suite"; \
+		echo "PASS: sanitizer/$$tag"; \
 	done
 	@echo "PASS: sanitizer/all"; echo "LOG: $(LOG_FILE)"
 
@@ -153,21 +164,23 @@ test-valgrind: LOG_FILE=$(BUILD_ROOT)/logs/valgrind.log
 
 test-valgrind:
 	@set -e -o pipefail; mkdir -p "$$(dirname "$(LOG_FILE)")"; : > "$(LOG_FILE)"; \
-	for suite in $(UNIT_SUITES); do \
-		suite_log="$(BUILD_ROOT)/logs/valgrind-$$suite.log"; \
-		echo "RUN: valgrind/$$suite"; \
-		echo "RUN: valgrind/$$suite" >> "$(LOG_FILE)"; \
+	for entry in $(RUN_ENTRIES); do \
+		suite=$${entry%@native}; store=; tag=$$suite; \
+		[ "$$suite" = "$$entry" ] || { store=NVM_STORE=native; tag=$$suite-nvm-native; }; \
+		suite_log="$(BUILD_ROOT)/logs/valgrind-$$tag.log"; \
+		echo "RUN: valgrind/$$tag"; \
+		echo "RUN: valgrind/$$tag" >> "$(LOG_FILE)"; \
 		if [ "$(VERBOSE)" = "1" ]; then \
-			if $(MAKE) $(SUBMAKE_FLAGS) -C $$suite clean valgrind \
-				BUILD_DIR="$(BUILD_ROOT)/valgrind/$$suite" \
+			if $(MAKE) $(SUBMAKE_FLAGS) -C $$suite clean valgrind $$store \
+				BUILD_DIR="$(BUILD_ROOT)/valgrind/$$tag" \
 				2>&1 | tee "$$suite_log"; then \
 				status=0; \
 			else \
 				status=$${PIPESTATUS[0]}; \
 			fi; \
 		else \
-			if $(MAKE) $(SUBMAKE_FLAGS) -C $$suite clean valgrind \
-				BUILD_DIR="$(BUILD_ROOT)/valgrind/$$suite" \
+			if $(MAKE) $(SUBMAKE_FLAGS) -C $$suite clean valgrind $$store \
+				BUILD_DIR="$(BUILD_ROOT)/valgrind/$$tag" \
 				> "$$suite_log" 2>&1; then \
 				status=0; \
 			else \
@@ -176,9 +189,9 @@ test-valgrind:
 		fi; \
 		cat "$$suite_log" >> "$(LOG_FILE)"; \
 		if [ $$status -ne 0 ]; then \
-			echo "FAIL: valgrind/$$suite"; cat "$$suite_log"; exit 1; \
+			echo "FAIL: valgrind/$$tag"; cat "$$suite_log"; exit 1; \
 		fi; \
-		echo "PASS: valgrind/$$suite"; \
+		echo "PASS: valgrind/$$tag"; \
 	done
 	@echo "PASS: valgrind/all"; echo "LOG: $(LOG_FILE)"
 

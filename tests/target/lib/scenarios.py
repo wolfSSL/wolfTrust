@@ -1522,8 +1522,10 @@ def plan(port, scenario, engine="native", env="emulator", guests=2):
         # A bare-metal breakpoint with no debugger would fault on silicon.
         r["guest_flags"] = " ".join(f for f in r["guest_flags"].split()
                                     if f != "WT_M33MU_EXPECT_BKPT=1")
-        r["secure"] = (r["secure"] + " " + row["hw_secure"]).strip()
-        extra = list(PORTS[port]["def"].get("hardware", {}).get("extra_blocks", []))
+        hw = PORTS[port]["def"].get("hardware", {})
+        r["secure"] = " ".join(f for f in (r["secure"], row["hw_secure"],
+                                           hw.get("secure", "")) if f)
+        extra = list(hw.get("extra_blocks", []))
         blocks = ["hw_chain"] + list(row["hw_blocks"]) + extra
         absent = hardware_caps_absent(port)
         r["missing"] = [c for c in row["hw_requires"] if c in absent]

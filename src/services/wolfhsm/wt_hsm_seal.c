@@ -35,6 +35,7 @@
 
 #include "wolfhsm/wh_error.h"
 #include "wolfhsm/wh_common.h"
+#include "wolftrust/vault_store.h"
 #include "wolfhsm/wh_nvm.h"
 
 #include "wolftrust/services/hsm.h"
@@ -50,7 +51,7 @@
 #error "the seal format must match the vault AEAD sizes"
 #endif
 
-#define WT_HSM_SEAL_LABEL_MAGIC 0x4B535457UL /* "WTSK" little-endian */
+#define WT_HSM_SEAL_LABEL_MAGIC 0x4B535457UL /* "WTSK" on a little-endian core */
 
 static uint8_t g_seal_key[WT_HSM_SEAL_KEY_LEN];
 static int g_seal_ready;
@@ -94,12 +95,8 @@ static void wt_hsm_seal_zeroize(uint8_t* buf, size_t len)
 
 static void wt_hsm_seal_nonce(uint8_t* nonce, uint64_t counter)
 {
-    (void)memset(nonce, 0, WT_HSM_SEAL_NONCE_LEN);
     (void)memcpy(nonce, &counter, sizeof(counter));
-    nonce[8] = (uint8_t)'W';
-    nonce[9] = (uint8_t)'T';
-    nonce[10] = (uint8_t)'P';
-    nonce[11] = (uint8_t)'S';
+    (void)memcpy(nonce + sizeof(counter), "WTPS", 4U);
 }
 
 int wt_hsm_seal_init(whNvmContext* nvm)
@@ -115,47 +112,50 @@ int wt_hsm_seal_init(whNvmContext* nvm)
     /* Fail closed across a re-init: drop readiness until the key is proven
      * present again, so a partial reinit can never seal with a stale key. */
     g_seal_ready = 0;
-    rc = wh_Nvm_GetMetadata(nvm, WT_HSM_SEAL_KEY_ID, &meta);
+    rc = wt_vstore_metadata(nvm, WT_HSM_SEAL_KEY_ID, &meta);
     if (rc == WH_ERROR_OK) {
         if (meta.len != WT_HSM_SEAL_KEY_LEN) {
-            wt_hsm_seal_zeroize(g_seal_key, sizeof(g_seal_key));
-            return -1;
+            rc = WT_HSM_SEAL_UNMATCHED;
         }
-        rc = wh_Nvm_Read(nvm, WT_HSM_SEAL_KEY_ID, 0U, WT_HSM_SEAL_KEY_LEN,
-                         g_seal_key);
-        if (rc != WH_ERROR_OK) {
-            wt_hsm_seal_zeroize(g_seal_key, sizeof(g_seal_key));
-            return -1;
+        else {
+            rc = wt_vstore_read(nvm, WT_HSM_SEAL_KEY_ID, 0U,
+                                WT_HSM_SEAL_KEY_LEN, g_seal_key);
         }
+#if defined(WT_NVM_STORE_NATIVE)
+        if (rc == WH_ERROR_OK) {
+            rc = wt_hsm_vault_table_check(nvm);
+        }
+#endif
     }
     else if (rc == WH_ERROR_NOTFOUND) {
         rc = wc_InitRng_ex(&rng, NULL, INVALID_DEVID);
-        if (rc != 0) {
-            wt_hsm_seal_zeroize(g_seal_key, sizeof(g_seal_key));
-            return -1;
+        if (rc == 0) {
+            rc = wc_RNG_GenerateBlock(&rng, g_seal_key, WT_HSM_SEAL_KEY_LEN);
+            (void)wc_FreeRng(&rng);
         }
-        rc = wc_RNG_GenerateBlock(&rng, g_seal_key, WT_HSM_SEAL_KEY_LEN);
-        (void)wc_FreeRng(&rng);
+        /* A wolfCrypt code must never read as WT_HSM_SEAL_UNMATCHED. */
         if (rc != 0) {
-            wt_hsm_seal_zeroize(g_seal_key, sizeof(g_seal_key));
-            return -1;
+            rc = WH_ERROR_ABORTED;
         }
-        (void)memset(&meta, 0, sizeof(meta));
-        meta.id = WT_HSM_SEAL_KEY_ID;
-        meta.access = WH_NVM_ACCESS_ANY;
-        meta.flags = WH_NVM_FLAGS_SENSITIVE | WH_NVM_FLAGS_NONEXPORTABLE |
-                     WH_NVM_FLAGS_NONMODIFIABLE | WH_NVM_FLAGS_NONDESTROYABLE;
-        meta.len = WT_HSM_SEAL_KEY_LEN;
-        (void)memcpy(meta.label, &magic, sizeof(magic));
-        rc = wh_Nvm_AddObject(nvm, &meta, WT_HSM_SEAL_KEY_LEN, g_seal_key);
-        if (rc != WH_ERROR_OK) {
-            wt_hsm_seal_zeroize(g_seal_key, sizeof(g_seal_key));
-            return -1;
+        else {
+            (void)memset(&meta, 0, sizeof(meta));
+            meta.id = WT_HSM_SEAL_KEY_ID;
+            meta.access = WH_NVM_ACCESS_ANY;
+            meta.flags = WH_NVM_FLAGS_SENSITIVE | WH_NVM_FLAGS_NONEXPORTABLE |
+                         WH_NVM_FLAGS_NONMODIFIABLE |
+                         WH_NVM_FLAGS_NONDESTROYABLE;
+            meta.len = WT_HSM_SEAL_KEY_LEN;
+            (void)memcpy(meta.label, &magic, sizeof(magic));
+#if defined(WT_NVM_STORE_NATIVE)
+            rc = wt_hsm_vault_seal_key_add(nvm, &meta, g_seal_key);
+#else
+            rc = wt_vstore_add(nvm, &meta, WT_HSM_SEAL_KEY_LEN, g_seal_key);
+#endif
         }
     }
-    else {
+    if (rc != WH_ERROR_OK) {
         wt_hsm_seal_zeroize(g_seal_key, sizeof(g_seal_key));
-        return -1;
+        return rc;
     }
     g_seal_ready = 1;
     return 0;

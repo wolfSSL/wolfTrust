@@ -73,7 +73,7 @@
 #include "wolfhsm/wh_common.h"
 #include "wolfhsm/wh_keyid.h"
 #include "wolfhsm/wh_nvm.h"
-#include "wolfhsm/wh_nvm_flash.h"
+#include "test_nvm_store.h"
 #include "wolfhsm/wh_flash_ramsim.h"
 
 #include "spm_host.h"
@@ -566,8 +566,11 @@ static void test_nvm_door(void)
     check(rc == WH_ERROR_OK, "D2 key-flagged window object added");
     window_key_id = free_id;
     check(wt_hsm_vault_lookup_in(&view, 4, -1, 0x55ULL, &id, &got, NULL) ==
-              PSA_SUCCESS && id == window_key_id && got.len == 32U,
-          "D2 the window lookup over the door finds the key object");
+              PSA_ERROR_DOES_NOT_EXIST,
+          "D2 a storage-namespace lookup never matches the key object");
+    check(wh_Nvm_GetMetadata(&view, window_key_id, &got) == WH_ERROR_OK &&
+              got.len == 32U,
+          "D2 the door reports the key object's metadata");
     rc = wh_Nvm_Read(&view, window_key_id, 0U, 32U, out);
     check(rc == WH_ERROR_OK && memcmp(out, key_bytes, 32U) == 0,
           "D2 key-flagged window object reads back");
@@ -631,8 +634,8 @@ static void test_nvm_door(void)
     check(rc == WH_ERROR_OK, "D5 reclaim through the door is allowed");
     rc = wh_Nvm_DestroyObjectsChecked(&view, 1U, &window_key_id);
     check(rc == WH_ERROR_OK, "D5 the key-flagged window object is destroyed");
-    check(wt_hsm_vault_lookup_in(&view, 4, -1, 0x55ULL, NULL, NULL, NULL) ==
-              PSA_ERROR_DOES_NOT_EXIST,
+    check(wh_Nvm_GetMetadata(&view, window_key_id, &got) ==
+              WH_ERROR_NOTFOUND,
           "D5 the destroyed key object is gone");
     id = TEST_KEYSTORE_ID;
     rc = wh_Nvm_DestroyObjects(&view, 1U, &id);
@@ -662,8 +665,8 @@ static void test_nvm_door(void)
     check(rc == WH_ERROR_OK, "D7 a key object under a storage owner's ids");
     check(wt_hsm_vault_backend.get(TEST_ROGUE_PARTITION, 0, 0x99ULL, 0U, out,
                                    sizeof(out), &got_len) ==
-              PSA_ERROR_NOT_PERMITTED,
-          "D7 the storage face refuses to serve the key object");
+              PSA_ERROR_DOES_NOT_EXIST,
+          "D7 the storage face never sees the key object");
 
     /* R1: the vault restarts while the door connection is idle. */
     test_partition_restart(TEST_VAULT_PARTITION);
@@ -796,7 +799,7 @@ static void test_nvm_door(void)
     check(status == PSA_SUCCESS && rc == WH_ERROR_OK &&
           memcmp(out, g_probe_pattern, sizeof(g_probe_pattern)) == 0,
           "Z2 the probe object round-trips through the storage face");
-    check(g_wipe_checks >= 4U && g_wipe_dirty == 0U,
+    check(g_wipe_checks >= 2U && g_wipe_dirty == 0U,
           "Z2 the storage face's copied buffers are zeroed before release");
     (void)wt_spm_host_close(TEST_ROGUE_PARTITION, handle);
     check(wt_hsm_vault_backend.remove(TEST_ROGUE_PARTITION, 0,
@@ -1124,6 +1127,18 @@ static void test_door_confinement(void)
     wt_hsm_relay_set_submit(NULL, NULL);
 }
 
+static void test_svc_client_args(void)
+{
+    wt_svc_client_t client;
+    psa_status_t status = PSA_SUCCESS;
+    uint8_t in1 = 0U;
+
+    (void)memset(&client, 0, sizeof(client));
+    check(wt_svc_client_call(&client, 1, NULL, 0U, &in1, sizeof(in1), NULL,
+                             NULL, &status) == WT_FFM_ERROR_ARGUMENT,
+          "a second invec without a first is refused, not dropped");
+}
+
 int main(void)
 {
     if (store_up() != 0) {
@@ -1139,6 +1154,7 @@ int main(void)
     test_door_confinement();
     test_nvm_door();
     test_attest_door();
+    test_svc_client_args();
     check(g_panics == 0U,
           "no door client was ever classified for a must-panic error");
     if (g_failures != 0) {

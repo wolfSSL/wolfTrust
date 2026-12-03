@@ -22,7 +22,7 @@ contain Armv8-M-specific types and assumptions.
 | wolfTrust | Configures isolation, validates the manifest at build time and the guest images at boot, schedules guests and Secure Partitions, implements FF-M IPC, and manages lifecycle and recovery. |
 | wolfPSA | Implements PSA Crypto entry points over wolfCrypt: in the crypto partition by default (`WT_SECURE_PSA=1`), or in the Non-secure guests with `WT_SECURE_PSA=0` or the wolfHSM engine. |
 | wolfCrypt | Supplies cryptographic implementations used by wolfPSA and Secure services. The native engine dispatches it directly and, by default, backs wolfPSA in the crypto partition. |
-| wolfHSM | Optional crypto engine providing the client/server key-management model and external-HSM integration path. Both engines use its NVM object-store subset. |
+| wolfHSM | Optional crypto engine providing the client/server key-management model and external-HSM integration path. The hsm engine, and the native engine built with `WT_NVM_STORE=wolfhsm`, keep the vault's objects in its NVM object store; the native engine's default store is wolfTrust's own (`src/services/nvm_native.c`). |
 | wolfCOSE | Encodes and signs COSE_Sign1 attestation tokens. |
 | wolfIP | Supplies the TCP/IP stack for the optional bare-metal reference guests; the Secure virtual Ethernet switch itself is implemented by wolfTrust. |
 

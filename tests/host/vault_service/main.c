@@ -33,7 +33,7 @@
 
 #include "wolfhsm/wh_error.h"
 #include "wolfhsm/wh_nvm.h"
-#include "wolfhsm/wh_nvm_flash.h"
+#include "test_nvm_store.h"
 #include "wolfhsm/wh_flash_ramsim.h"
 
 #include <stdio.h>
@@ -262,7 +262,8 @@ static void test_capacity_gate(void)
     small_nvm_cfg.config = &small_nvm_flash_cfg;
     (void)memset(&small_nvm_ctx, 0, sizeof(small_nvm_ctx));
     if (wh_Nvm_Init(&small_nvm_ctx, &small_nvm_cfg) != WH_ERROR_OK ||
-            wt_hsm_vault_init(&small_nvm_ctx) != 0) {
+            wt_hsm_vault_init(&small_nvm_ctx) != 0 ||
+            test_vault_store_ready(&small_nvm_ctx) != 0) {
         check(0, "WT-FFM-0044 capacity harness init");
         return;
     }
@@ -321,6 +322,11 @@ int main(void)
     uint8_t buffer[64];
     uint8_t short_req[4];
     psa_invec bad_vec;
+    wt_vault_req_t key_req;
+    psa_invec key_vec[2];
+    psa_outvec key_out;
+    int32_t op;
+    int key_refused = 1;
     size_t got = 0U;
     psa_status_t status;
 
@@ -348,7 +354,8 @@ int main(void)
         return 1;
     }
 
-    if (wt_hsm_vault_init(&nvm_ctx) != 0) {
+    if (wt_hsm_vault_init(&nvm_ctx) != 0 ||
+            test_vault_store_ready(&nvm_ctx) != 0) {
         (void)fprintf(stderr, "wt_hsm_vault_init failed\n");
         return 1;
     }
@@ -461,9 +468,9 @@ int main(void)
     check(wh_Nvm_AddObject(&nvm_ctx, &key_meta, key_meta.len, data_a) ==
           WH_ERROR_OK, "created key object in shared vault window");
     status = vault_remove(runtime, TEST_CLIENT_A, handle_a, 0x44ULL);
-    check(status == PSA_ERROR_NOT_PERMITTED &&
+    check(status == PSA_ERROR_DOES_NOT_EXIST &&
           wh_Nvm_GetMetadata(&nvm_ctx, key_id, &key_meta) == WH_ERROR_OK,
-          "storage remove cannot delete a key object");
+          "storage remove cannot see or delete a key object");
 
     /* Malformed request header is refused, not misparsed. */
     (void)memset(short_req, 0, sizeof(short_req));
@@ -473,6 +480,24 @@ int main(void)
                          WT_VAULT_OP_GET, &bad_vec, 1U, NULL, 0U);
     check(status == PSA_ERROR_INVALID_ARGUMENT,
           "undersized request header refused");
+
+    /* The retired key ops, KEY_GENERATE through KEY_DECRYPT, are refused. */
+    (void)memset(&key_req, 0, sizeof(key_req));
+    key_req.uid = 0x11ULL;
+    key_vec[0].base = &key_req;
+    key_vec[0].len = sizeof(key_req);
+    key_vec[1].base = data_a;
+    key_vec[1].len = sizeof(data_a);
+    for (op = WT_VAULT_OP_KEY_GENERATE; op <= WT_VAULT_OP_KEY_DECRYPT; op++) {
+        key_out.base = buffer;
+        key_out.len = sizeof(buffer);
+        status = wt_spm_host_call(TEST_CLIENT_A, handle_a, op, key_vec, 2U,
+                                  &key_out, 1U);
+        if (status != PSA_ERROR_NOT_SUPPORTED) {
+            key_refused = 0;
+        }
+    }
+    check(key_refused, "every retired key op is refused with NOT_SUPPORTED");
 
     if (wt_spm_host_close(TEST_CLIENT_A, handle_a) != WT_FFM_SUCCESS ||
             wt_spm_host_close(TEST_CLIENT_B, handle_b) !=

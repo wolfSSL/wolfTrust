@@ -286,6 +286,7 @@ static int wt_spm_hsm_init_provider_namespace(void)
 static int wt_spm_hsm_bind(int32_t partition_id)
 {
     wt_hsm_relay_set_transport(wt_spm_svc_transport);
+#if defined(WT_ENGINE_HSM)
     /* Boot provisioned on the direct store; the running partition only ever
      * sees the vault through its door (the client context lives in the
      * crypto partition's own data band, nvm_client.o). */
@@ -293,7 +294,6 @@ static int wt_spm_hsm_bind(int32_t partition_id)
                                      SERVICE_VAULT_SID) != 0) {
         return WT_FFM_ERROR_STATE;
     }
-#if defined(WT_ENGINE_HSM)
     if (wt_hsm_bind_nvm(wt_nvm_client_partition_nvm()) != 0) {
         return WT_FFM_ERROR_STATE;
     }
@@ -309,7 +309,8 @@ static int wt_spm_hsm_bind(int32_t partition_id)
 #else
     /* Native engine: SERVICE_HSM stays the single mediated door; its packets
      * carry the native wire and dispatch straight into wolfCrypt. */
-    if (wt_native_bind_nvm(wt_nvm_client_partition_nvm()) != 0) {
+    if (wt_hsm_keyvault_bind_client(wt_spm_svc_transport, NULL, partition_id,
+                                    SERVICE_VAULT_SID) != 0) {
         return WT_FFM_ERROR_STATE;
     }
 #ifdef WT_SECURE_PSA
@@ -566,7 +567,6 @@ static void wt_spm_its_entry(void* arg)
 #endif
     ctx.transport = wt_spm_svc_transport;
     ctx.vault_sid = SERVICE_VAULT_SID;
-    ctx.vault_handle = 0;
     ctx.client_flags_mask = WT_VAULT_FLAG_WRITE_ONCE;
     ctx.vault_flags = 0U;
     ctx.caps = 0U;
@@ -643,7 +643,6 @@ static void wt_spm_ps_entry(void* arg)
 
     ctx.transport = wt_spm_svc_transport;
     ctx.vault_sid = SERVICE_VAULT_SID;
-    ctx.vault_handle = 0;
     ctx.client_flags_mask = WT_VAULT_FLAG_WRITE_ONCE |
                             WT_VAULT_FLAG_NO_CONFIDENTIALITY |
                             WT_VAULT_FLAG_NO_REPLAY;

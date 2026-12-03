@@ -37,6 +37,7 @@ CFLAGS += $(EXTRA_CFLAGS)
 _WT_SRCS := \
     $(ROOT)/src/ffm_domain.c \
     $(ROOT)/src/spm_gate.c \
+    $(ROOT)/src/services/vault_ipc.c \
     $(ROOT)/src/services/storage_service.c \
     $(ROOT)/src/services/vault_service.c \
     $(ROOT)/src/services/wolfhsm/wt_hsm_vault.c
@@ -47,6 +48,12 @@ _WH_SRCS := \
     $(WOLFHSM)/src/wh_flash_ramsim.c \
     $(WOLFHSM)/src/wh_flash_unit.c \
     $(WOLFHSM)/src/wh_utils.c
+
+CFLAGS += -I$(ROOT)/tests/host/support
+ifeq ($(NVM_STORE),native)
+CFLAGS += -DWT_NVM_STORE_NATIVE=1
+_WT_SRCS += $(ROOT)/src/services/nvm_native.c
+endif
 
 _TEST_SRCS := main.c
 

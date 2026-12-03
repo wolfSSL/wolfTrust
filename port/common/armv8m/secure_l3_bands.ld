@@ -27,6 +27,7 @@
     _s_vault = .;
     _s_keystore = .;
     *nvm_store.o(.data .data.*)
+    *nvm_native.o(.data .data.*)
     *wt_hsm_vault.o(.data .data.*)
     *wt_hsm_seal.o(.data .data.*)
     *wt_hsm_lock.o(.data .data.*)
@@ -44,6 +45,7 @@
   .vault_bss (NOLOAD) : {
     _s_vault_bss = .;
     *nvm_store.o(.bss .bss.* COMMON)
+    *nvm_native.o(.bss .bss.* COMMON)
     *wt_hsm_vault.o(.bss .bss.* COMMON)
     *wt_hsm_seal.o(.bss .bss.* COMMON)
     *wt_hsm_lock.o(.bss .bss.* COMMON)
@@ -85,6 +87,7 @@
     *nvm_client.o(.data .data.*)
     *crypto_native.o(.data .data.*)
     *keyvault.o(.data .data.*)
+    *key_client.o(.data .data.*)
     *native_wire.o(.data .data.*)
     *psa_crypto_service.o(.data .data.*)
     *wp_sec_*.o(.data .data.*)
@@ -104,6 +107,7 @@
     *nvm_client.o(.bss .bss.* COMMON)
     *crypto_native.o(.bss .bss.* COMMON)
     *keyvault.o(.bss .bss.* COMMON)
+    *key_client.o(.bss .bss.* COMMON)
     *native_wire.o(.bss .bss.* COMMON)
     *psa_crypto_service.o(.bss .bss.* COMMON)
     *wp_sec_*.o(.bss .bss.* COMMON)

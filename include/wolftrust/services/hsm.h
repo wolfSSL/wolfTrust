@@ -123,12 +123,17 @@ int wt_hsm_signal_fault(wt_guest_id_t guest_id);
  * graceful SP fault-recovery path to release a dead partition's NVM lock
  * without the guest-keyed teardown wt_hsm_signal_fault performs. Safe from
  * handler mode; a NULL coroutine or a non-holder is a no-op. */
+#if defined(WT_NVM_STORE_NATIVE)
+/* The vault calls the native store directly, so no partition holds a lock. */
+#define wt_hsm_release_locks(co) ((void)(co))
+#else
 void wt_hsm_release_locks(struct wt_co *co);
 
 /* The shared NVM serialisation mutex, exposed so the SVC gate can run gated
  * acquire/release on behalf of the confined keystore partitions. */
 struct wt_mutex;
 struct wt_mutex *wt_hsm_nvm_lock_mutex(void);
+#endif
 
 /* Rebuild every ready server (per-guest and attestation) after a
  * relay-partition fault: a request may have been torn mid-flight, leaving
@@ -175,8 +180,8 @@ int wt_hsm_attest_public_key(uint8_t* publicKey, size_t publicKeyCapacity,
 
 /* Gated vault backing (WT-FFM-0047): bind the shared NVM context, then
  * install wt_hsm_vault_backend into SERVICE_VAULT. wt_hsm_init does both;
- * requires wh_NvmFlash capacity/compaction callbacks. Host tests may use
- * that backend over ramsim. Other NVM backends are rejected with -1. */
+ * requires the configured store's capacity/compaction callbacks. Host tests
+ * may use that backend over ramsim. Other NVM backends are rejected with -1. */
 struct whNvmContext_t;
 int wt_hsm_vault_init(struct whNvmContext_t* nvm);
 struct wt_vault_backend;
@@ -215,6 +220,8 @@ psa_status_t wt_hsm_aead_decrypt(const uint8_t* key, const uint8_t* nonce,
 typedef struct wt_vault_sealer {
     psa_status_t (*seal)(const uint8_t* aad, size_t aad_len, uint64_t counter,
                          const uint8_t* pt, size_t pt_len, uint8_t* ct);
+    /* The vault unseals in place: pt may equal ct. On failure the caller
+     * zeroizes pt. */
     psa_status_t (*unseal)(const uint8_t* aad, size_t aad_len,
                            uint64_t counter, const uint8_t* ct, size_t ct_len,
                            uint8_t* pt);
@@ -228,12 +235,29 @@ void wt_hsm_vault_set_sealer(const wt_vault_sealer_t* sealer);
  * WT_HSM_SEAL_KEY_ID (generated on first boot, NONEXPORTABLE and immutable).
  * Only linked into builds that carry wolfCrypt. */
 int wt_hsm_seal_init(struct whNvmContext_t* nvm);
+/* wt_hsm_seal_init returns 0, this for an unmatched or malformed seal key or
+ * counter table (the one failure a reformat may clear), or another negative
+ * error. */
+#define WT_HSM_SEAL_UNMATCHED (-2)
+
+#if defined(WT_NVM_STORE_NATIVE)
+/* Native store: the seal key and the vault's counter table exist together or
+ * not at all. seal_key_add creates both on a blank store; table_check proves
+ * the table is present. Each returns WT_HSM_SEAL_UNMATCHED when they differ. */
+int wt_hsm_vault_seal_key_add(struct whNvmContext_t* nvm,
+                              whNvmMetadata* meta, const uint8_t* key);
+int wt_hsm_vault_table_check(struct whNvmContext_t* nvm);
+/* 1 when the store records provisioned rollback floors, 0 if not, -1 on an
+ * unreadable table. */
+int wt_hsm_vault_floors_provisioned(void);
+/* Records that the rollback floors exist. */
+int wt_hsm_vault_floors_mark(void);
+#endif
 extern const wt_vault_sealer_t wt_hsm_sealer;
 
-/* Shared vault directory helpers (wt_hsm_vault.c) for confined backends:
- * label-addressed lookup over the vault NVM id window, and the label
- * make/flags codec. whNvmMetadata is an untagged typedef, so wh_common.h
- * must be included for the real type. */
+/* Vault directory helpers: lookup sees storage objects only (key objects go
+ * through wt_hsm_vault_keystore), plus the label codec. whNvmMetadata needs
+ * wh_common.h for its real type. */
 psa_status_t wt_hsm_vault_lookup(int32_t owner, int32_t sub, uint64_t uid,
                                  whNvmId* out_id, whNvmMetadata* out_meta,
                                  whNvmId* out_free_id);
@@ -258,9 +282,8 @@ psa_status_t wt_hsm_vault_reserve_object(whNvmSize len);
 int wt_hsm_vault_rng_init(void);
 psa_status_t wt_hsm_vault_random(uint8_t* out, size_t len);
 
-/* Store-parameterised twins of the directory helpers, for a backend bound to
- * a store other than the vault's own (the crypto partition's IPC-backed
- * context). */
+/* Twins of the directory helpers above over a given store, which the boot
+ * rollback floor and the host tests use. */
 psa_status_t wt_hsm_vault_lookup_in(struct whNvmContext_t* nvm,
                                     int32_t owner, int32_t sub, uint64_t uid,
                                     whNvmId* out_id, whNvmMetadata* out_meta,
@@ -282,5 +305,10 @@ psa_status_t wt_hsm_vault_reserve_table_in(struct whNvmContext_t* nvm,
  * later adds. */
 struct wt_vault_nvm_backend;
 extern const struct wt_vault_nvm_backend wt_hsm_vault_nvm_backend;
+
+/* Key face backend (native engine), installed with
+ * wt_vault_service_set_keystore: key-namespace objects only. */
+struct wt_vault_keystore;
+extern const struct wt_vault_keystore wt_hsm_vault_keystore;
 
 #endif /* WOLFTRUST_SERVICES_HSM_H */

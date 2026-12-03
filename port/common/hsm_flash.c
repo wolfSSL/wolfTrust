@@ -39,6 +39,22 @@
 #include "wolftrust/zeroize.h"
 #include "wolftrust/services/fwu_service.h"
 #include "wolfhsm/wh_error.h"
+#if defined(WT_NVM_STORE_NATIVE)
+#include "wolftrust/nvm_native.h"
+#include "wolftrust/services/hsm.h"
+#include "wolftrust/services/vault_service.h"
+
+/* Each native-store record is one unit the flash programs once. */
+WT_STATIC_ASSERT(WT_FLASH_PROGRAM_UNIT <= WT_NVS_UNIT &&
+                 (WT_NVS_UNIT % WT_FLASH_PROGRAM_UNIT) == 0u,
+                 "WT_FLASH_PROGRAM_UNIT must divide the native store unit");
+/* A lower bound only: a partition (one sector) storing a largest sealed
+ * object beside the seal key, tables, floors and headroom needs about
+ * 4,032 B, which leaves 64 B spare on a 4 KiB sector. */
+WT_STATIC_ASSERT(WT_FLASH_SECTOR_SIZE >= WT_NVS_FIXED_BYTES +
+                 WT_VAULT_OBJECT_MAX + WT_VAULT_SEAL_TAG_LEN,
+                 "WT_FLASH_SECTOR_SIZE is too small for the native store");
+#endif
 
 #if defined(WOLFHSM_CFG_FLASH_UNIT_SIZE)
 /* The wolfHSM store writes whole units; the device's program unit divides it. */
@@ -91,9 +107,11 @@ static const wt_hsm_flash_config_t g_remeasure_probe_cfg = {
 
 /* Direct-path forensics, read over the debug port: the last primitive
  * failure and the first refusal. */
+#if defined(WT_FFM_FORENSICS) && (WT_FFM_FORENSICS == 1)
 volatile int32_t g_wt_flash_last_error __attribute__((used));
 volatile uint32_t g_wt_flash_first_err __attribute__((used));
 volatile uint32_t g_wt_flash_first_err_off __attribute__((used));
+#endif
 
 static const wt_hsm_flash_config_t *wt_hsm_flash_cfg_of(const void *context)
 {
@@ -115,19 +133,29 @@ static const wt_hsm_flash_config_t *wt_hsm_flash_cfg_of(const void *context)
 
 static int wt_hsm_flash_refuse(int rc, uint32_t stage, uint32_t offset)
 {
+#if defined(WT_FFM_FORENSICS) && (WT_FFM_FORENSICS == 1)
     if (g_wt_flash_first_err == 0u) {
         g_wt_flash_first_err = (stage << 24) | ((uint32_t)(-rc) & 0x00FFFFFFu);
         g_wt_flash_first_err_off = offset;
     }
+#else
+    (void)stage;
+    (void)offset;
+#endif
     return rc;
 }
 
 static int wt_hsm_flash_result(int rc, uint32_t stage, uint32_t offset)
 {
+#if defined(WT_FFM_FORENSICS) && (WT_FFM_FORENSICS == 1)
     if (rc != WH_ERROR_OK) {
         g_wt_flash_last_error = (int32_t)rc;
         (void)wt_hsm_flash_refuse(rc, stage, offset);
     }
+#else
+    (void)stage;
+    (void)offset;
+#endif
     return rc;
 }
 
@@ -165,11 +193,13 @@ static int wt_hsm_flash_gate(void *context, int sub_op, uint32_t offset,
     call.buffer = data;
     rc = wt_spm_sp_call(&call);
     if (rc != WT_FFM_SUCCESS) {
+#if defined(WT_FFM_FORENSICS) && (WT_FFM_FORENSICS == 1)
         g_wt_flash_gate_aborts++;
         if (g_wt_flash_gate_abort_info == 0u) {
             g_wt_flash_gate_abort_info = ((uint32_t)sub_op << 24) |
                                          ((uint32_t)rc & 0x00FFFFFFu);
         }
+#endif
         return WH_ERROR_ABORTED;
     }
     return call.ret_int;
@@ -243,109 +273,17 @@ static int wt_hsm_flash_write_unlock(void *context, uint32_t offset,
     return WH_ERROR_OK;
 }
 
-static int wt_hsm_flash_read(void *context, uint32_t offset, uint32_t size,
-                             uint8_t *data)
-{
-    const wt_hsm_flash_config_t *cfg = wt_hsm_flash_cfg_of(context);
-
-    if (data == NULL && size != 0u) {
-        return WH_ERROR_BADARGS;
-    }
-    if (wt_arch_thread_unprivileged()) {
-        return wt_hsm_flash_gate(context, WT_SPM_KS_FLASH_READ, offset, size,
-                                 data);
-    }
-    if (!wt_flash_range_ok(cfg, offset, size)) {
-        return wt_hsm_flash_refuse(WH_ERROR_BADARGS, 0x01u, offset);
-    }
-    if (size == 0u) {
-        return WH_ERROR_OK;
-    }
-    return wt_hsm_flash_result(wt_port_flash_read(cfg->base + offset, data,
-                                                  size), 0x06u, offset);
-}
-
-static int wt_hsm_flash_program(void *context, uint32_t offset, uint32_t size,
+static int wt_hsm_flash_compare(const wt_hsm_flash_config_t *cfg,
+                                uint32_t offset, uint32_t size,
                                 const uint8_t *data)
 {
-    const wt_hsm_flash_config_t *cfg = wt_hsm_flash_cfg_of(context);
-    const wt_hsm_flash_context_t *ctx =
-        (const wt_hsm_flash_context_t *)context;
-
-    if (data == NULL && size != 0u) {
-        return WH_ERROR_BADARGS;
-    }
-    if (wt_arch_thread_unprivileged()) {
-        return wt_hsm_flash_gate(context, WT_SPM_KS_FLASH_PROGRAM, offset,
-                                 size, (void *)(uintptr_t)data);
-    }
-    if (!wt_flash_range_ok(cfg, offset, size)) {
-        return wt_hsm_flash_refuse(WH_ERROR_BADARGS, 0x01u, offset);
-    }
-    if ((offset % cfg->program_unit) != 0u ||
-            (size % cfg->program_unit) != 0u) {
-        return wt_hsm_flash_refuse(WH_ERROR_BADARGS, 0x02u, offset);
-    }
-    if (size != 0u && ctx->write_locked) {
-        return wt_hsm_flash_refuse(WH_ERROR_LOCKED, 0x03u, offset);
-    }
-    if (size == 0u) {
-        return WH_ERROR_OK;
-    }
-    return wt_hsm_flash_result(wt_port_flash_program(cfg->base + offset, data,
-                                                     size), 0x04u, offset);
-}
-
-static int wt_hsm_flash_erase(void *context, uint32_t offset, uint32_t size)
-{
-    const wt_hsm_flash_config_t *cfg = wt_hsm_flash_cfg_of(context);
-    const wt_hsm_flash_context_t *ctx =
-        (const wt_hsm_flash_context_t *)context;
-
-    if (wt_arch_thread_unprivileged()) {
-        return wt_hsm_flash_gate(context, WT_SPM_KS_FLASH_ERASE, offset, size,
-                                 NULL);
-    }
-    if (!wt_flash_range_ok(cfg, offset, size)) {
-        return wt_hsm_flash_refuse(WH_ERROR_BADARGS, 0x01u, offset);
-    }
-    if ((offset % cfg->sector_size) != 0u ||
-            (size % cfg->sector_size) != 0u) {
-        return wt_hsm_flash_refuse(WH_ERROR_BADARGS, 0x02u, offset);
-    }
-    if (size != 0u && ctx->write_locked) {
-        return wt_hsm_flash_refuse(WH_ERROR_LOCKED, 0x03u, offset);
-    }
-    if (size == 0u) {
-        return WH_ERROR_OK;
-    }
-    return wt_hsm_flash_result(wt_port_flash_erase(cfg->base + offset, size),
-                               0x05u, offset);
-}
-
-/* Compare through the checked read, one program unit at a time, so a device
- * fault in the store is a refusal rather than a false mismatch or match. */
-static int wt_hsm_flash_verify(void *context, uint32_t offset, uint32_t size,
-                               const uint8_t *data)
-{
-    const wt_hsm_flash_config_t *cfg = wt_hsm_flash_cfg_of(context);
     uint8_t flash_data[WT_FLASH_PROGRAM_UNIT];
     uint32_t checked = 0u;
+    uint32_t chunk;
     int ret = WH_ERROR_OK;
 
-    if (data == NULL && size != 0u) {
-        return WH_ERROR_BADARGS;
-    }
-    if (wt_arch_thread_unprivileged()) {
-        return wt_hsm_flash_gate(context, WT_SPM_KS_FLASH_VERIFY, offset,
-                                 size, (void *)(uintptr_t)data);
-    }
-    if (!wt_flash_range_ok(cfg, offset, size)) {
-        return wt_hsm_flash_refuse(WH_ERROR_BADARGS, 0x01u, offset);
-    }
     while (checked < size && ret == WH_ERROR_OK) {
-        uint32_t chunk = size - checked;
-
+        chunk = size - checked;
         if (chunk > (uint32_t)sizeof(flash_data)) {
             chunk = (uint32_t)sizeof(flash_data);
         }
@@ -366,27 +304,111 @@ static int wt_hsm_flash_verify(void *context, uint32_t offset, uint32_t size,
     return ret;
 }
 
-static int wt_hsm_flash_blank_check(void *context, uint32_t offset,
-                                    uint32_t size)
+/* One checked path for every data operation: the gate for a partition
+ * caller, then range, alignment and write-lock checks in SPM context. */
+static int wt_hsm_flash_op(void *context, int op, uint32_t offset,
+                           uint32_t size, uint8_t *data)
 {
     const wt_hsm_flash_config_t *cfg = wt_hsm_flash_cfg_of(context);
-    int ret;
+    const wt_hsm_flash_context_t *ctx =
+        (const wt_hsm_flash_context_t *)context;
+    uint32_t align = 1u;
+    uint32_t stage;
+    int rc;
 
+    if (data == NULL && size != 0u &&
+            (op == WT_SPM_KS_FLASH_READ || op == WT_SPM_KS_FLASH_PROGRAM)) {
+        return WH_ERROR_BADARGS;
+    }
     if (wt_arch_thread_unprivileged()) {
-        return wt_hsm_flash_gate(context, WT_SPM_KS_FLASH_BLANKCHECK, offset,
-                                 size, NULL);
+        return wt_hsm_flash_gate(context, op, offset, size, data);
     }
     if (!wt_flash_range_ok(cfg, offset, size)) {
         return wt_hsm_flash_refuse(WH_ERROR_BADARGS, 0x01u, offset);
     }
+    if (op == WT_SPM_KS_FLASH_PROGRAM) {
+        align = cfg->program_unit;
+    }
+    else if (op == WT_SPM_KS_FLASH_ERASE) {
+        align = cfg->sector_size;
+    }
+    if ((offset % align) != 0u || (size % align) != 0u) {
+        return wt_hsm_flash_refuse(WH_ERROR_BADARGS, 0x02u, offset);
+    }
+    if (size != 0u && ctx->write_locked &&
+            (op == WT_SPM_KS_FLASH_PROGRAM || op == WT_SPM_KS_FLASH_ERASE)) {
+        return wt_hsm_flash_refuse(WH_ERROR_LOCKED, 0x03u, offset);
+    }
     if (size == 0u) {
         return WH_ERROR_OK;
     }
-    ret = wt_port_flash_blank_check(cfg->base + offset, size);
-    if (ret != WH_ERROR_NOTBLANK) {
-        ret = wt_hsm_flash_result(ret, 0x07u, offset);
+    if (op == WT_SPM_KS_FLASH_READ) {
+        rc = wt_port_flash_read(cfg->base + offset, data, size);
+        stage = 0x06u;
     }
-    return ret;
+    else if (op == WT_SPM_KS_FLASH_PROGRAM) {
+        rc = wt_port_flash_program(cfg->base + offset, data, size);
+        stage = 0x04u;
+    }
+    else if (op == WT_SPM_KS_FLASH_ERASE) {
+        rc = wt_port_flash_erase(cfg->base + offset, size);
+        stage = 0x05u;
+    }
+    else if (op == WT_SPM_KS_FLASH_BLANKCHECK) {
+        rc = wt_port_flash_blank_check(cfg->base + offset, size);
+        if (rc == WH_ERROR_NOTBLANK) {
+            return rc;
+        }
+        stage = 0x07u;
+    }
+    else {
+        return wt_hsm_flash_refuse(WH_ERROR_BADARGS, 0x02u, offset);
+    }
+    rc = wt_hsm_flash_result(rc, stage, offset);
+    if (rc == WH_ERROR_OK && op == WT_SPM_KS_FLASH_PROGRAM) {
+        rc = wt_hsm_flash_compare(cfg, offset, size, data);
+    }
+    return rc;
+}
+
+static int wt_hsm_flash_read(void *context, uint32_t offset, uint32_t size,
+                             uint8_t *data)
+{
+    return wt_hsm_flash_op(context, WT_SPM_KS_FLASH_READ, offset, size, data);
+}
+
+static int wt_hsm_flash_program(void *context, uint32_t offset, uint32_t size,
+                                const uint8_t *data)
+{
+    /* Program only reads data; the shared path writes it for a read. */
+    return wt_hsm_flash_op(context, WT_SPM_KS_FLASH_PROGRAM, offset, size,
+                           (uint8_t *)(uintptr_t)data);
+}
+
+static int wt_hsm_flash_erase(void *context, uint32_t offset, uint32_t size)
+{
+    return wt_hsm_flash_op(context, WT_SPM_KS_FLASH_ERASE, offset, size, NULL);
+}
+
+#if !defined(WT_NVM_STORE_NATIVE)
+/* wh_flash_unit calls Verify only after Program, which already compared;
+ * a range outside the store is still refused. */
+static int wt_hsm_flash_verify(void *context, uint32_t offset, uint32_t size,
+                               const uint8_t *data)
+{
+    (void)data;
+    if (!wt_flash_range_ok(wt_hsm_flash_cfg_of(context), offset, size)) {
+        return WH_ERROR_BADARGS;
+    }
+    return WH_ERROR_OK;
+}
+#endif
+
+static int wt_hsm_flash_blank_check(void *context, uint32_t offset,
+                                    uint32_t size)
+{
+    return wt_hsm_flash_op(context, WT_SPM_KS_FLASH_BLANKCHECK, offset, size,
+                           NULL);
 }
 
 const whFlashCb g_wt_hsm_flash_cb = {
@@ -398,7 +420,11 @@ const whFlashCb g_wt_hsm_flash_cb = {
     .Read = wt_hsm_flash_read,
     .Program = wt_hsm_flash_program,
     .Erase = wt_hsm_flash_erase,
+#if defined(WT_NVM_STORE_NATIVE)
+    .Verify = NULL,
+#else
     .Verify = wt_hsm_flash_verify,
+#endif
     .BlankCheck = wt_hsm_flash_blank_check,
 };
 
@@ -444,32 +470,6 @@ static int wt_fwu_ensure_erased(uint32_t offset, uint32_t size)
     return 0;
 }
 
-/* The staged bytes read back through the checked read, never the mapped
- * array, so an ECC event is a failed write rather than a corrupt candidate. */
-static int wt_fwu_readback_matches(uint32_t offset, const uint8_t *data,
-                                   uint32_t size)
-{
-    uint8_t flash_data[WT_FLASH_PROGRAM_UNIT];
-    uint32_t checked = 0u;
-    int same = 1;
-
-    while (same != 0 && checked < size) {
-        uint32_t chunk = size - checked;
-
-        if (chunk > (uint32_t)sizeof(flash_data)) {
-            chunk = (uint32_t)sizeof(flash_data);
-        }
-        if (wt_hsm_flash_read(&g_fwu_flash_ctx, offset + checked, chunk,
-                              flash_data) != WH_ERROR_OK ||
-                memcmp(flash_data, data + checked, chunk) != 0) {
-            same = 0;
-        }
-        checked += chunk;
-    }
-    wt_forceZero(flash_data, sizeof(flash_data));
-    return same;
-}
-
 static int wt_fwu_backend_begin(void *ctx)
 {
     (void)ctx;
@@ -496,11 +496,10 @@ static int wt_fwu_backend_write(void *ctx, uint32_t offset,
     if (wt_fwu_ensure_erased(offset, size) != 0) {
         return -1;
     }
+    /* Program reads back what it wrote through the checked read, never the
+     * mapped array, so an ECC event is a failed write. */
     if (wt_hsm_flash_program(&g_fwu_flash_ctx, offset, size, data) !=
             WH_ERROR_OK) {
-        return -1;
-    }
-    if (!wt_fwu_readback_matches(offset, data, size)) {
         return -1;
     }
     g_fwu_written_end = offset + size;
@@ -528,9 +527,7 @@ static int wt_fwu_backend_arm(void *ctx, uint32_t image_size,
         return -1;
     }
     if (wt_hsm_flash_program(&g_fwu_flash_ctx, block_off,
-                             (uint32_t)sizeof(block), block) != WH_ERROR_OK ||
-            !wt_fwu_readback_matches(block_off, block,
-                                     (uint32_t)sizeof(block))) {
+                             (uint32_t)sizeof(block), block) != WH_ERROR_OK) {
         /* A partially programmed trigger must not survive a failed arm. */
         (void)wt_fwu_backend_disarm(NULL);
         return -1;
@@ -727,7 +724,8 @@ int wt_platform_deputy_flash_probe(void)
     ok &= wt_deputy_expect_badargs(WT_SPM_KS_FLASH_PROGRAM, oor, 16u, leak);
     ok &= wt_deputy_expect_badargs(WT_SPM_KS_FLASH_ERASE, oor,
                                    g_hsm_flash_cfg.sector_size, NULL);
-    ok &= wt_deputy_expect_badargs(WT_SPM_KS_FLASH_VERIFY, oor, 16u, leak);
+    /* Program verifies itself, so the gate serves no verify at all. */
+    ok &= (wt_deputy_read_ok(WT_SPM_KS_FLASH_VERIFY, leak, 16u) == 0);
     ok &= wt_deputy_expect_badargs(WT_SPM_KS_FLASH_BLANKCHECK, oor, 16u,
                                    NULL);
     /* A length running past the store from an in-range offset. */
@@ -749,9 +747,6 @@ int wt_platform_deputy_flash_probe(void)
     (void)memset(leak, 0, sizeof(leak));
     if (wt_deputy_read_ok(WT_SPM_KS_FLASH_READ, leak, sizeof(leak)) == 0 ||
             memcmp(leak, ref, sizeof(ref)) != 0) {
-        ok = 0;
-    }
-    if (wt_deputy_read_ok(WT_SPM_KS_FLASH_VERIFY, ref, sizeof(ref)) == 0) {
         ok = 0;
     }
     return ok;

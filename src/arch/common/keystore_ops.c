@@ -57,18 +57,14 @@ static int wt_keystore_flash(const wt_secure_domain_t* domain,
                                          (uint8_t*)call->buffer);
         }
     }
-    else if (sub == WT_SPM_KS_FLASH_PROGRAM || sub == WT_SPM_KS_FLASH_VERIFY) {
+    else if (sub == WT_SPM_KS_FLASH_PROGRAM) {
         if (wt_secure_domain_contains(domain, (uintptr_t)call->buffer,
                                       call->num_bytes, 0) == 0) {
             ret = -1;
         }
-        else if (sub == WT_SPM_KS_FLASH_PROGRAM) {
+        else {
             ret = g_wt_hsm_flash_cb.Program(ctx, off, len,
                                             (const uint8_t*)call->buffer);
-        }
-        else {
-            ret = g_wt_hsm_flash_cb.Verify(ctx, off, len,
-                                           (const uint8_t*)call->buffer);
         }
     }
     else if (sub == WT_SPM_KS_FLASH_ERASE) {

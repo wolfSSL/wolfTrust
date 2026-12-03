@@ -123,17 +123,18 @@ Its Secure MPU view contains:
 No two Secure Partitions share a writable byte (FF-M isolation level 3). The
 vault partition owns the NVM object store, its flash context, the sealer, and
 its DRBG; the crypto partition (`SERVICE_HSM`) owns the engine state and
-reaches persistent key objects only through `SERVICE_VAULT`'s keystore object
-door, an FF-M service that serves the registered crypto partition alone and
-only the ids and labels the keystore owns; the attestation partition owns the
+reaches persistent key objects only through `SERVICE_VAULT`, which serves the
+registered crypto partition alone and only its own key objects: through the
+key face (`WT_VAULT_OP_KEY_*`) in the native engine, or the keystore object
+door (`WT_VAULT_OP_NVM_*`) in the hsm engine; the attestation partition owns the
 token state and holds no key material, obtaining every signature and the IAK
-public key from `SERVICE_HSM`'s attestation door. Each door client is
-confined to its door: the crypto partition's other vault requests and any
+public key from `SERVICE_HSM`'s attestation door. Each client is confined to
+its interface: the crypto partition's other vault requests and any
 Secure Partition's call on `SERVICE_HSM`'s ordinary crypto wire return
 `PSA_ERROR_NOT_PERMITTED`. The manifest generator refuses a level 3 manifest
 that shares a writable resource between partitions, so the split cannot regress
 silently; `WT_MANIFEST_RUNTIME_CHECK=1` repeats that check at boot.
-The keystore door hands the crypto partition the key objects it asks for.
+The key face or door hands the crypto partition the key objects it asks for.
 That is an IPC contract between two partitions, not shared memory.
 
 The tables the MPU is programmed from are checked again after they are
@@ -328,22 +329,27 @@ Sealing uses AES-256-GCM, or AES-256-CCM when `WT_AEAD` is `ccm`, with:
 - a 12-byte nonce derived from a persisted per-write counter; and
 - a 16-byte authentication tag.
 
-The counter is stored before ciphertext, preventing nonce reuse after an
-interrupted write. The live per-object counter also detects replay of a stale
+A counter is persisted before any ciphertext uses it, preventing nonce reuse
+after an interrupted write: the wolfHSM store writes it first, and the native
+store hands out counters from ranges it has already committed. The live per-object counter also detects replay of a stale
 ciphertext unless an attacker can coherently roll back the counter store; see
 [Threat Model](Threat-Model.md).
 
-Sealed replacement stages the authenticated prior object until the new
-counter mapping commits, then destroys the stage. An interrupted replacement
-restores that object
-without rolling back the global nonce counter. Replacing sealed data with
+On the native store a sealed object and its counter-table entry commit as one
+provisional pair, so an interrupted write leaves the old object or the new one
+and no stage is kept; see [Crypto Engines](Crypto-Engines.md#native-store-format).
+On the wolfHSM store, sealed replacement stages the authenticated prior object
+until the new counter mapping commits, then destroys the stage. An interrupted
+replacement restores that object without rolling back the global nonce
+counter. Replacing sealed data with
 unsealed data uses the same transaction and retires the old seal counter on
 commit. If the recovery copy is missing or invalid, the live object is kept
 only if it authenticates under the committed counter; otherwise that object
 is discarded and its counter retired. Other objects remain available.
-The vault requires wolfHSM's
-`wh_NvmFlash` backend, including its capacity and compaction callbacks, and
-rejects incompatible backends at initialization. The flash HAL may be supplied
+Over the wolfHSM store
+the vault requires the `wh_NvmFlash` backend, including its capacity and
+compaction callbacks, and rejects incompatible backends at initialization;
+the native engine's default store is wolfTrust's own (`nvm_native.c`). The flash HAL may be supplied
 by the target port or the host RAM simulator.
 
 Vault storage rejects its reserved key-object type. In the native engine,

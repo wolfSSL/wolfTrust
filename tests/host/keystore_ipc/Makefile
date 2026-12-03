@@ -60,6 +60,7 @@ _WT_SRCS := \
     $(ROOT)/src/ffm_domain.c \
     $(ROOT)/src/spm_gate.c \
     $(ROOT)/src/guest_verify.c \
+    $(ROOT)/src/services/vault_ipc.c \
     $(ROOT)/src/services/vault_service.c \
     $(ROOT)/src/services/hsm_relay_service.c \
     $(ROOT)/src/services/nvm_client.c \
@@ -111,6 +112,8 @@ _CO_SRCS := \
     $(WOLFCOSE)/src/wolfcose_encrypt.c \
     $(WOLFCOSE)/src/wolfcose_mac.c \
     $(WOLFCOSE)/src/wolfcose_eat_psa.c
+
+CFLAGS += -I$(ROOT)/tests/host/support
 
 _TEST_SRCS := main.c
 

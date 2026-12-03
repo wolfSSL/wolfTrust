@@ -40,19 +40,19 @@ H5_COMMITTED = ("WT_GUEST0_FLASH_BASE=0x080A0000", "WT_GUEST1_FLASH_BASE=0x080E0
 # pinned so a layout or template change is a reviewed change.
 COMMITTED = {
     ("mimxrt700", "base", ()):
-        "e63895e06a379aad3bcc0c4b29953f77526675089cc9729f3980f8de27c8c644",
+        "4faa8e515cc73ad60442bd8a79b303ceba17bbee05fdb553ee51d1dae3b72d3f",
     ("mimxrt700", "conformance", ()):
-        "4cfda447a1f99b01d81c35c98ccd3981f22e346ac42aebfcd5d6d129a660b9dc",
+        "8f62e86ebf55a905eb21cbb6823f29115367159c86c0fdbdd7034e03ae2c089e",
     ("mcxn947", "base", ()):
-        "221d9fc37deeaf28f3bf04623e064adb3dda39bfc1c31e1a4573ffb0e6174fd6",
+        "5b91be11b9a084de8133109f5817b46567fd03a1962b09b97c11f0151dc63d2d",
     ("mcxn947", "conformance", ()):
-        "462e1613c838077827e9a9bc4923e9fe61ca1dc226fa00cf126b1229c99ee1ac",
+        "3ba8d7dd3b3a97497f28123602c4bb1dde71559f68f59623e69f1732fa53781c",
     ("stm32h563", "base", H5_COMMITTED):
-        "40b10e0c917069a5b703545d01047a5a7caf6aa508c89d74dba646d8a4ff9e11",
+        "d4a577600e94f5de52025e28787b8dd1fc64b02de548fb103b4ad17355d134e6",
     ("stm32h563", "conformance", H5_COMMITTED):
-        "b0ce6923988b108cc713414953189e700622de0b85cc0fd5a5d8976d12d467c9",
+        "9e7d2c2862111a7ce61fe6ec13a889e6569a1158399b4c8082da64572fc6197e",
     ("stm32h563", "vnet", H5_COMMITTED):
-        "c167af67004d5c7e04c57a557f6a275e1ef06db5685569177bccf4858b6cf710",
+        "bdd9119ad2c123d6faac9b89e8520dfa587b685e7cbe2b343f602c1fc0a41679",
 }
 WINDOW_MACROS = (
     "WT_SECURE_FLASH_BASE", "WT_RAM_S_BASE", "WT_SP_CODE_BASE",

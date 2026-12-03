@@ -35,7 +35,7 @@
 
 #include "wolfhsm/wh_error.h"
 #include "wolfhsm/wh_nvm.h"
-#include "wolfhsm/wh_nvm_flash.h"
+#include "test_nvm_store.h"
 #include "wolfhsm/wh_flash_ramsim.h"
 
 #include <stdio.h>
@@ -290,7 +290,8 @@ int main(void)
         (void)fprintf(stderr, "wh_Nvm_Init failed\n");
         return 1;
     }
-    if (wt_hsm_vault_init(&nvm_ctx) != 0) {
+    if (wt_hsm_vault_init(&nvm_ctx) != 0 ||
+            test_vault_store_ready(&nvm_ctx) != 0) {
         (void)fprintf(stderr, "wt_hsm_vault_init failed\n");
         return 1;
     }
@@ -310,7 +311,6 @@ int main(void)
     (void)memset(&its_ctx, 0, sizeof(its_ctx));
     its_ctx.transport = wt_spm_transport_direct;
     its_ctx.vault_sid = TEST_VAULT_SID;
-    its_ctx.vault_handle = 0;
     its_ctx.client_flags_mask = WT_VAULT_FLAG_WRITE_ONCE;
     if (wt_spm_host_bind(TEST_ITS_PARTITION,
                                   wt_storage_service_dispatch, &its_ctx) !=

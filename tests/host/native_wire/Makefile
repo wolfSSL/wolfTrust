@@ -29,7 +29,7 @@ BUILD_DIR ?= build
 SP_DIRECT ?= 0
 
 CFLAGS := \
-    -DWOLFSSL_USER_SETTINGS \
+    -DWOLFSSL_USER_SETTINGS -DWT_ENGINE_NATIVE=1 \
     -UHAVE_CONFIG_H \
     -DWOLFHSM_CFG_NO_CRYPTO \
     -DWOLFHSM_CFG_NO_SYS_TIME \
@@ -95,6 +95,12 @@ ifeq ($(NO_ECC),1)
 _WC_SRCS := $(filter-out %/ecc.c %/sp_int.c %/wolfmath.c,$(_WC_SRCS))
 endif
 
+CFLAGS += -I$(ROOT)/tests/host/support
+ifeq ($(NVM_STORE),native)
+CFLAGS += -DWT_NVM_STORE_NATIVE=1
+_WT_SRCS += $(ROOT)/src/services/nvm_native.c
+endif
+
 _TEST_SRCS := main.c
 
 # ASN=1 builds the keyvault as TPM 2.0 and PKCS#11 do, converting r||s through DER.
@@ -131,6 +137,9 @@ $(BUILD_DIR)/wt_native_wire.o: $(ROOT)/src/services/native/native_wire.c ../zero
 		-Dwc_InitSha256_ex=wt_test_init_sha256 -c -o $@ $<
 
 $(BUILD_DIR)/wt_%.o: $(ROOT)/src/services/native/%.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(BUILD_DIR)/wt_%.o: $(ROOT)/src/services/%.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 $(BUILD_DIR)/wt_%.o: $(ROOT)/src/services/wolfhsm/%.c | $(BUILD_DIR)

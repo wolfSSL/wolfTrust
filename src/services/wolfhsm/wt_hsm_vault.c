@@ -1092,8 +1092,9 @@ static psa_status_t wt_hsm_vault_set(int32_t owner, int32_t sub,
     wt_hsm_vault_make_label(meta.label, owner, sub, uid, flags);
 
     need_size = wt_hsm_vault_storage_size(meta.len);
-    /* A new object leaves a table's worth of room, so on a full store an
-     * object stays overwritable with a value of up to its stored size. */
+    /* A new object leaves a table's worth of room, so a later sealed write
+     * or remove can still commit its counter table; an overwrite needs room
+     * for the new copy before the old one is reclaimed. */
     if (sealed != 0 || table.slot[slot] != 0U || created != 0) {
         need_size += wt_hsm_vault_storage_size(sizeof(table));
         need_objects = 2U;

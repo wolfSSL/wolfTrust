@@ -340,7 +340,7 @@ metadata size widened first.
   survived its erase. Boot rewrites a copy left with one good header unit
   into the other partition, and an old copy that fails its erase stops the
   store until a boot erases it.
-- A sealed vault object and its counter table entry commit together: both
+- A sealed vault object and its counter table entry commit together: the
   first slot is written provisional and the second slot's commit makes both
   current, so a cut never leaves a sealed object without its replay counter.
 - The vault counter table records that the rollback floors exist. A locked

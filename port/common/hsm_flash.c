@@ -48,7 +48,9 @@
 WT_STATIC_ASSERT(WT_FLASH_PROGRAM_UNIT <= WT_NVS_UNIT &&
                  (WT_NVS_UNIT % WT_FLASH_PROGRAM_UNIT) == 0u,
                  "WT_FLASH_PROGRAM_UNIT must divide the native store unit");
-/* A partition is one sector: its layout plus one largest sealed object. */
+/* A lower bound only: a partition (one sector) storing a largest sealed
+ * object beside the seal key, tables, floors and headroom needs about
+ * 4,032 B, which leaves 64 B spare on a 4 KiB sector. */
 WT_STATIC_ASSERT(WT_FLASH_SECTOR_SIZE >= WT_NVS_FIXED_BYTES +
                  WT_VAULT_OBJECT_MAX + WT_VAULT_SEAL_TAG_LEN,
                  "WT_FLASH_SECTOR_SIZE is too small for the native store");

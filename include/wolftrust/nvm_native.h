@@ -67,6 +67,7 @@ typedef struct wt_nvs_context {
     uint8_t          torn;
     uint8_t          bad;
     uint8_t          ready;
+    uint8_t          formatted; /* the last init reformatted the store */
     wt_nvs_slot_t    slot[WT_NVS_SLOTS];
 } wt_nvs_context_t;
 

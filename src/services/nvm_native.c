@@ -680,6 +680,7 @@ int wt_nvs_init(void* c, const void* cf)
         if (rc != WH_ERROR_OK && readable == 0 && cfg->may_format != NULL &&
                 cfg->may_format() != 0) {
             rc = wt_nvs_format(ctx);
+            ctx->formatted = (uint8_t)(rc == WH_ERROR_OK);
         }
     }
     if (rc == WH_ERROR_OK) {

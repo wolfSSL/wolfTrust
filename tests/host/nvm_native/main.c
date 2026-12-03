@@ -724,6 +724,25 @@ static void test_readable_kept(void)
 
 /* A cut after compaction commits but before it erases the older copy leaves
  * two valid copies; boot must erase the older one, not keep it as fallback. */
+/* Only a reformat that completes reports the store reformatted. */
+static void test_format_flag(void)
+{
+    int allow = g_allow_format;
+
+    sim_reset();
+    (void)memset(g_mem, 0x00, sizeof(g_mem));
+    g_allow_format = 1;
+    g_erase_fail = 1;
+    check(store_open() != WH_ERROR_OK && g_nvs.formatted == 0u,
+          "a reformat whose erase fails is not reported as done");
+    g_erase_fail = 0;
+    check(store_open() == WH_ERROR_OK && g_nvs.formatted == 1u,
+          "a completed reformat is reported");
+    check(store_open() == WH_ERROR_OK && g_nvs.formatted == 0u,
+          "a store that opens is not reported reformatted");
+    g_allow_format = allow;
+}
+
 static void test_stale_copy(void)
 {
     static uint8_t saved[SECTOR];
@@ -1215,6 +1234,7 @@ int main(void)
     test_cut_old_erase();
     test_blank_header();
     test_readable_kept();
+    test_format_flag();
     test_stale_copy_damaged_header();
     test_backup_header_cut();
     test_source_erase_fail();

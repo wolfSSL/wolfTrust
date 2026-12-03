@@ -281,8 +281,9 @@ check the flags of the object they just looked up.
 The two stores use different on-flash formats, and neither reads the other's.
 When the native store finds flash it cannot read (another format, or a
 damaged newest copy), it reformats only while the boot lifecycle still allows
-provisioning. A SECURED device refuses the store and fails closed instead of
-erasing its objects and rollback floors. A port built with `WT_ATTEST_COSE=0`
+provisioning. Otherwise it keeps the flash untouched instead of erasing its
+objects and rollback floors, refuses every store operation, and launches no
+guest, while the Secure services stay up. A port built with `WT_ATTEST_COSE=0`
 (the MCX N947 and i.MX RT700 defaults) reads no life cycle from wolfBoot, so
 its store never reformats: erase the store sectors before first booting an
 image whose store format differs from what the flash holds. The wolfHSM store
@@ -292,11 +293,12 @@ lifecycle, so a SECURED device must never be moved to it.
 Native-engine images built before the native store existed kept the vault in
 the wolfHSM store. Build updates for a device provisioned that way with
 `WT_NVM_STORE=wolfhsm`: the native default cannot read its store, so a SECURED
-device would stop at boot.
+device would launch no guest.
 
-On the native store, a device in any lifecycle whose seal key or counter table
-cannot be used keeps its Secure services up and launches no guest, so the
-failure stays observable instead of becoming a reset loop. Only a seal key
+Likewise, a device in any lifecycle whose native store cannot open, or whose
+seal key or counter table cannot be used, keeps its Secure services up and
+launches no guest, so the failure stays observable instead of becoming a
+reset loop. Only a seal key
 without its counter table, or the reverse, is reformatted, and only while
 provisioning is allowed. A missing seal key refuses sealed writes and reads; a
 missing or unreadable counter table fails every ITS and PS read and write.

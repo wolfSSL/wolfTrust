@@ -100,7 +100,7 @@ XSPI0 octal NOR is aliased at `0x28000000` (Non-secure) and `0x38000000`
 | NVM store | `0x281E0000` | `0x381E0000` |
 | Conformance NVM store | `0x281E8000` | `0x381E8000` |
 
-A port built with `WT_ATTEST_COSE=0` reads no life cycle from wolfBoot, so its native store never reformats flash it cannot read and the Secure image stops at boot instead. Erase the NVM store before first booting an image whose store format differs from what the flash holds; see [Crypto Engines](Crypto-Engines.md#nvm-object-store).
+A port built with `WT_ATTEST_COSE=0` reads no life cycle from wolfBoot, so its native store never reformats flash it cannot read: it refuses the store and launches no guest instead. Erase the NVM store before first booting an image whose store format differs from what the flash holds; see [Crypto Engines](Crypto-Engines.md#nvm-object-store).
 
 | RAM region | Address |
 | --- | ---: |

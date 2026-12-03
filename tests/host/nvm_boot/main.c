@@ -577,10 +577,16 @@ static uint32_t test_header_magic(void)
 
 static void test_native_wnv1_refused(void)
 {
+    whNvmMetadata meta;
+
     wt_hsm_set_boot_lifecycle(PSA_LIFECYCLE_SECURED);
-    check(test_wnv1_store() == 0 && test_bind() != WH_ERROR_OK &&
-          test_header_magic() == 0x31564E57U,
-          "SECURED: a populated WNV1 store fails the bind and is kept");
+    g_quarantined = 0U;
+    check(test_wnv1_store() == 0 && test_bind() == WH_ERROR_OK &&
+              wh_Nvm_GetMetadata(&g_wt_nvm_ctx, WT_HSM_ROLLBACK_TABLE_ID,
+                                 &meta) != WH_ERROR_OK &&
+              wt_hsm_rollback_enforce(1U) == WT_ROLLBACK_REFUSED &&
+              g_quarantined != 0U && test_header_magic() == 0x31564E57U,
+          "SECURED: a WNV1 store is kept, refuses every op, launches no guest");
 }
 
 static void test_native_floors_kept(void)

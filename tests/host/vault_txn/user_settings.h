@@ -19,7 +19,7 @@
  */
 
 /*
- * Minimal wolfCrypt configuration for the PS sealed-storage host test:
+ * Minimal wolfCrypt configuration for the vault_txn host test:
  * AES-256-GCM + SHA-256 + HashDRBG, no TLS, no ECC, no RSA.
  */
 

@@ -20,11 +20,12 @@
 
 /* Native-engine NVM object store behind the wolfHSM whNvmCb table. Each of
  * two flash partitions holds a header unit, a directory of slots (metadata
- * then a commit unit and its twin) and a data area. A slot counts only once its commit
- * unit is programmed, after its metadata and data; compaction copies the
- * live objects to the other partition and programs its header last, so a
- * power cut leaves either the old or the new state. Records are units the
- * flash programs once; a torn tail is compacted away before the next write. */
+ * then a commit unit and its twin), a data area and a backup header in its
+ * last unit. A slot counts only once its commit unit is programmed, after
+ * its metadata and data; compaction copies the live objects to the other
+ * partition and programs its header last, so a power cut leaves either the
+ * old or the new state. Records are units the flash programs once; a torn
+ * tail is compacted away before the next write. */
 
 #include "wolfhsm/wh_error.h"
 
@@ -41,7 +42,8 @@
 #define WT_NVS_SLOT_UNITS   (WT_NVS_META_UNITS + 2u)
 #define WT_NVS_COMMIT_OFF   (WT_NVS_UNIT * WT_NVS_META_UNITS)
 #define WT_NVS_DIR_OFF      WT_NVS_UNIT
-#define WT_NVS_DATA_OFF     (WT_NVS_UNIT * (1u + WT_NVS_SLOT_UNITS * WT_NVS_SLOTS))
+#define WT_NVS_DATA_OFF \
+    (WT_NVS_UNIT * (1u + WT_NVS_SLOT_UNITS * WT_NVS_SLOTS))
 #define WT_NVS_COPY_LEN     (4u * WT_NVS_UNIT)
 
 WT_STATIC_ASSERT(sizeof(whNvmMetadata) == WT_NVS_META_UNITS * WT_NVS_UNIT,

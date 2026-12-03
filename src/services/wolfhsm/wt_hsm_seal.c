@@ -133,7 +133,11 @@ int wt_hsm_seal_init(whNvmContext* nvm)
             rc = wc_RNG_GenerateBlock(&rng, g_seal_key, WT_HSM_SEAL_KEY_LEN);
             (void)wc_FreeRng(&rng);
         }
-        if (rc == 0) {
+        /* A wolfCrypt code must never read as WT_HSM_SEAL_UNMATCHED. */
+        if (rc != 0) {
+            rc = WH_ERROR_ABORTED;
+        }
+        else {
             (void)memset(&meta, 0, sizeof(meta));
             meta.id = WT_HSM_SEAL_KEY_ID;
             meta.access = WH_NVM_ACCESS_ANY;

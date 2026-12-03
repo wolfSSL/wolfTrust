@@ -52,7 +52,8 @@
 #endif
 
 /* -------------------------------------------------------------------------
- * The vault's NVM state (one instance, serialised by g_wt_nvm_lock_mutex).
+ * The vault's NVM state (one instance; the wolfHSM store serialises it with
+ * g_wt_nvm_lock_mutex, the native store is reached only by the vault).
  * ---------------------------------------------------------------------- */
 whNvmContext             g_wt_nvm_ctx;
 #if defined(WT_NVM_STORE_NATIVE)

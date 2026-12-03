@@ -708,9 +708,8 @@ static psa_status_t wt_hsm_vault_set(int32_t owner, int32_t sub,
     }
     status = wt_hsm_vault_open(&table, owner, sub, uid, &id, &meta, &free_id);
     if (status == PSA_SUCCESS) {
-        /* A storage SET must never overwrite a key object (WT-FFM-0046),
-         * and honours WRITE_ONCE before any backend write; the *Checked add
-         * enforces the same policy at the NVM layer. */
+        /* The lookup never finds a key object, so a storage SET cannot
+         * overwrite one (WT-FFM-0046); WRITE_ONCE holds before any write. */
         if ((wt_hsm_vault_flags_of(meta.label) &
                 WT_VAULT_FLAG_WRITE_ONCE) != 0U) {
             return PSA_ERROR_NOT_PERMITTED;

@@ -620,7 +620,8 @@ endif
 
 # Engine split: wt_hsm.c drives the wolfHSM server (hsm engine only); the
 # native engine dispatches wolfCrypt directly behind the same SERVICE_HSM
-# door and keeps the server-free vault/seal/lock glue over the shared store.
+# door and keeps the server-free vault and seal glue (plus the lock glue on
+# the wolfHSM store).
 ifeq ($(WT_ENGINE),hsm)
 WT_SECURE_EXTRA_SRCS += $(ROOT)/src/services/nvm_client.c
 endif

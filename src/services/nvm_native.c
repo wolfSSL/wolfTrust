@@ -152,15 +152,14 @@ static int wt_nvs_commit_read(const wt_nvs_context_t* ctx, uint32_t slot_off,
 static int wt_nvs_commit_write(const wt_nvs_context_t* ctx, uint32_t slot_off,
                                uint32_t a, uint32_t b)
 {
-    uint32_t i;
-    int rc = WH_ERROR_OK;
+    uint32_t off = slot_off + WT_NVS_COMMIT_OFF;
+    int rc = wt_nvs_rec_write(ctx, off, a, b);
 
-    for (i = 0u; i < 2u && rc == WH_ERROR_OK; i++) {
-        rc = wt_nvs_rec_write(ctx, slot_off + WT_NVS_COMMIT_OFF +
-                              i * WT_NVS_UNIT, a, b);
+    /* Both units are written whatever the driver says; the slot was blank, so
+     * a commit that reads back is one boot accepts and counts as written. */
+    if (wt_nvs_rec_write(ctx, off + WT_NVS_UNIT, a, b) != WH_ERROR_OK) {
+        rc = WH_ERROR_ABORTED;
     }
-    /* The slot was blank, so a whole commit is one boot accepts: it counts
-     * as written whatever the driver said. */
     if (rc != WH_ERROR_OK) {
         rc = wt_nvs_commit_read(ctx, slot_off, &a, &b);
     }

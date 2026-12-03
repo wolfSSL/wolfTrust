@@ -483,6 +483,43 @@ static void test_final_commit_damage(void)
           "a torn commit with a blank twin is still a torn tail");
 }
 
+/* A commit unit that lands although the driver reports failure still gets
+ * its twin, so damage to that one unit later cannot undo the write. */
+static void test_commit_lie_twin(void)
+{
+    uint32_t commit1 = WT_NVS_UNIT + WT_NVS_UNIT * 4u + 2u * WT_NVS_UNIT;
+    uint8_t got;
+    int done = 0;
+    int fired = 1;
+    int ok = 1;
+    int rc;
+    int k;
+
+    for (k = 1; k < 50 && fired; k++) {
+        sim_reset();
+        if (store_open() != WH_ERROR_OK || put(1u, 8u, 0xA1u) != WH_ERROR_OK) {
+            ok = 0;
+            break;
+        }
+        g_lie_left = k;
+        rc = put(1u, 8u, 0xB1u);
+        fired = (g_lie_left == 0);
+        g_lie_left = -1;
+        if (rc == WH_ERROR_OK) {
+            done++;
+            got = 0u;
+            g_mem[commit1 + 4u] ^= 0x01u;
+            if (store_open() != WH_ERROR_OK ||
+                    wh_Nvm_Read(&g_nvm, 1u, 0u, 1u, &got) != WH_ERROR_OK ||
+                    got != 0xB1u) {
+                ok = 0;
+            }
+        }
+    }
+    check(ok && !fired && done > 1, "a replace reported done survives damage "
+          "to its first commit unit, whichever write the driver misreported");
+}
+
 typedef int (*op_fn)(void);
 
 static int op_add_new(void)
@@ -1171,6 +1208,7 @@ int main(void)
     test_policy();
     test_corruption();
     test_final_commit_damage();
+    test_commit_lie_twin();
     test_power_cut();
     test_runtime_fault();
     test_stale_copy();

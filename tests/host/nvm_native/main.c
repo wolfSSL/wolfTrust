@@ -847,6 +847,26 @@ static void test_source_erase_fail(void)
           "the next boot erases the old copy and opens the newer one");
 }
 
+/* A torn tail's compaction that leaves the old copy stops the store before
+ * the append it ran for. */
+static void test_torn_compact_stops(void)
+{
+    uint8_t b = 0u;
+
+    sim_reset();
+    check(store_open() == WH_ERROR_OK && put(1u, 8u, 0xA1u) == WH_ERROR_OK,
+          "torn compaction store seeded");
+    g_nvs.torn = 1u;
+    g_erase_fail = 1;
+    check(put(2u, 8u, 0xC1u) != WH_ERROR_OK,
+          "an append whose compaction left the old copy is refused");
+    g_erase_fail = 0;
+    check(store_open() == WH_ERROR_OK &&
+          wh_Nvm_GetMetadata(&g_nvm, 2u, NULL) == WH_ERROR_NOTFOUND &&
+          wh_Nvm_Read(&g_nvm, 1u, 0u, 1u, &b) == WH_ERROR_OK && b == 0xA1u,
+          "the next boot opens the compacted copy without the append");
+}
+
 /* The compaction that would wrap the epoch is refused, not taken. */
 static void test_epoch_wrap(void)
 {
@@ -1238,6 +1258,7 @@ int main(void)
     test_stale_copy_damaged_header();
     test_backup_header_cut();
     test_source_erase_fail();
+    test_torn_compact_stops();
     test_epoch_wrap();
     test_torn_header_copy();
     test_ecc_blank();

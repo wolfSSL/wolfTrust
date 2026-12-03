@@ -796,7 +796,11 @@ static int wt_nvs_add_records(wt_nvs_context_t* ctx, uint32_t count,
         return rc;
     }
     if (ctx->torn != 0u) {
+        /* A compaction that left the old copy stopped the store. */
         rc = wt_nvs_compact(ctx, 0u, NULL);
+        if (rc == WH_ERROR_OK) {
+            rc = wt_nvs_usable(ctx);
+        }
     }
     if (rc == WH_ERROR_OK && (ctx->used + count > WT_NVS_SLOTS ||
             need > wt_nvs_data_size(ctx) - ctx->next_data)) {

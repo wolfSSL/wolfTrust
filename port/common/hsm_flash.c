@@ -41,11 +41,17 @@
 #include "wolfhsm/wh_error.h"
 #if defined(WT_NVM_STORE_NATIVE)
 #include "wolftrust/nvm_native.h"
+#include "wolftrust/services/hsm.h"
+#include "wolftrust/services/vault_service.h"
 
 /* Each native-store record is one unit the flash programs once. */
 WT_STATIC_ASSERT(WT_FLASH_PROGRAM_UNIT <= WT_NVS_UNIT &&
                  (WT_NVS_UNIT % WT_FLASH_PROGRAM_UNIT) == 0u,
                  "WT_FLASH_PROGRAM_UNIT must divide the native store unit");
+/* A partition is one sector: its layout plus one largest sealed object. */
+WT_STATIC_ASSERT(WT_FLASH_SECTOR_SIZE >= WT_NVS_FIXED_BYTES +
+                 WT_VAULT_OBJECT_MAX + WT_VAULT_SEAL_TAG_LEN,
+                 "WT_FLASH_SECTOR_SIZE is too small for the native store");
 #endif
 
 #if defined(WOLFHSM_CFG_FLASH_UNIT_SIZE)

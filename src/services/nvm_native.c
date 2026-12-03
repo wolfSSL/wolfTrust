@@ -46,6 +46,8 @@
 
 WT_STATIC_ASSERT(sizeof(whNvmMetadata) == WT_NVS_META_UNITS * WT_NVS_UNIT,
                  "metadata fills its units exactly");
+WT_STATIC_ASSERT(WT_NVS_DATA_OFF + WT_NVS_UNIT == WT_NVS_FIXED_BYTES,
+                 "WT_NVS_FIXED_BYTES must match the store layout");
 WT_STATIC_ASSERT(WT_NVS_SLOTS > 0u && WT_NVS_SLOTS < 0xFFFFu,
                  "slot count fits the 16-bit counters");
 
@@ -610,7 +612,7 @@ int wt_nvs_init(void* c, const void* cf)
     ctx->flash = cfg->context;
     size = cb->PartitionSize(ctx->flash);
     ctx->part_size = size;
-    if ((size % WT_NVS_UNIT) != 0u || size <= WT_NVS_DATA_OFF + WT_NVS_UNIT ||
+    if ((size % WT_NVS_UNIT) != 0u || size <= WT_NVS_FIXED_BYTES ||
             size > 0x7FFFFFFFu) {
         rc = WH_ERROR_BADARGS;
     }

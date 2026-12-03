@@ -34,6 +34,9 @@
  * program unit. */
 #define WT_NVS_UNIT 16u
 
+/* Bytes of each partition the header, directory and backup header take. */
+#define WT_NVS_FIXED_BYTES (WT_NVS_UNIT * (2u + 4u * WT_NVS_SLOTS))
+
 typedef struct wt_nvs_config {
     /* Program must verify what it wrote; Verify is never called. */
     const whFlashCb* cb;

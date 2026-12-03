@@ -106,9 +106,8 @@ static uint8_t g_vault_counted;
 static uint64_t g_vault_issued;
 #endif
 
-/* Sealed-object staging in the shared keystore trust band. */
-/* Sealed objects are unsealed in place; a path that writes the ciphertext
- * back re-reads it from flash first. */
+/* Sealed-object staging in the shared keystore trust band: unsealed in
+ * place, so a path that writes the ciphertext back re-reads it first. */
 static uint8_t g_vault_ct[WT_VAULT_OBJECT_MAX + WT_VAULT_SEAL_TAG_LEN];
 
 int wt_hsm_vault_init(whNvmContext* nvm)
@@ -447,7 +446,7 @@ static psa_status_t wt_hsm_vault_recover_live(wt_hsm_vault_table_t* table)
     }
     if (status == PSA_SUCCESS) {
         wt_forceZero(g_vault_ct,
-                            (size_t)meta.len - WT_VAULT_SEAL_TAG_LEN);
+                     (size_t)meta.len - WT_VAULT_SEAL_TAG_LEN);
     }
     else if (status == PSA_ERROR_INVALID_SIGNATURE ||
              status == PSA_ERROR_NOT_PERMITTED ||
@@ -1188,7 +1187,6 @@ static psa_status_t wt_hsm_vault_remove(int32_t owner, int32_t sub,
     table.slot[slot] = 0U;
     return wt_hsm_vault_commit(NULL, NULL, &table, id);
 }
-
 
 int wt_hsm_vault_seal_key_add(whNvmContext* nvm, whNvmMetadata* meta,
                               const uint8_t* key)

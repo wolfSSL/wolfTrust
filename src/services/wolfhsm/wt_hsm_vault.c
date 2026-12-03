@@ -270,9 +270,9 @@ static psa_status_t wt_hsm_vault_reserve(uint32_t need_size,
 }
 #endif
 
-/* Reserve the object's bytes plus the counter-table headroom, and two
- * directory entries (the add plus one kept free) so a later sealed write's
- * table create always has a slot (WT-FFM-0048). */
+/* Reserve the object and counter-table bytes and directory entries so a later
+ * sealed write's table create fits (WT-FFM-0048): two entries on the wolfHSM
+ * store, three plus the boot floor rewrite's room on the native store. */
 psa_status_t wt_hsm_vault_reserve_object_in(whNvmContext* nvm, whNvmSize len)
 {
     if (nvm == NULL) {

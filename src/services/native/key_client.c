@@ -30,8 +30,8 @@
 
 static wt_svc_client_t g_kv_client;
 
-/* One key-face call. The vault stamps the owner, so only the IAK read, which
- * attestation makes with the IAK triple, is sent with an owner of its own. */
+/* One key-face call. The vault stamps the owner, so only the bound partition
+ * and the IAK read, which attestation makes with the IAK triple, are accepted. */
 static psa_status_t wt_hsm_kv_remote(int32_t type, int32_t owner, int32_t sub,
                                      uint64_t uid, uint32_t label,
                                      uint32_t select, uint32_t offset,
@@ -42,9 +42,9 @@ static psa_status_t wt_hsm_kv_remote(int32_t type, int32_t owner, int32_t sub,
     size_t got = out_len;
     psa_status_t status = PSA_ERROR_COMMUNICATION_FAILURE;
 
-    if (owner == WT_VAULT_IAK_OWNER) {
-        if (type != WT_VAULT_OP_KEY_GET || sub != WT_VAULT_IAK_SUB ||
-                uid != WT_VAULT_IAK_UID) {
+    if (owner != g_kv_client.partition_id) {
+        if (owner != WT_VAULT_IAK_OWNER || type != WT_VAULT_OP_KEY_GET ||
+                sub != WT_VAULT_IAK_SUB || uid != WT_VAULT_IAK_UID) {
             return PSA_ERROR_NOT_PERMITTED;
         }
         select |= WT_VAULT_KEY_SEL_IAK;

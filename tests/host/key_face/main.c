@@ -334,9 +334,15 @@ static void test_owner_stamping(void)
 
     fill(obj, sizeof(obj), 0x20U);
     check(g_client->put(99, -2, 0x20ULL, TEST_SIGN_P256, obj, sizeof(obj)) ==
-              PSA_SUCCESS,
-          "K2 a put naming another owner is accepted");
-    check(wt_hsm_vault_keystore.get(TEST_HSM_PARTITION, -2, 0x20ULL,
+              PSA_ERROR_NOT_PERMITTED &&
+              g_client->get(99, -2, 0x20ULL, TEST_SIGN_P256,
+                            WT_VAULT_KEY_SEL_WHOLE, 0U, out, sizeof(out)) ==
+                  PSA_ERROR_NOT_PERMITTED &&
+              g_client->del(99, -2, 0x20ULL) == PSA_ERROR_NOT_PERMITTED,
+          "K2 the client refuses an owner other than its own partition");
+    check(raw(&g_raw_hsm, WT_VAULT_OP_KEY_PUT, -2, 0x20ULL, TEST_SIGN_P256,
+              0U, obj, sizeof(obj), NULL, 0U) == PSA_SUCCESS &&
+              wt_hsm_vault_keystore.get(TEST_HSM_PARTITION, -2, 0x20ULL,
                                     TEST_SIGN_P256, WT_VAULT_KEY_SEL_WHOLE,
                                     0U, out, sizeof(out)) == PSA_SUCCESS &&
               wt_hsm_vault_keystore.get(99, -2, 0x20ULL, TEST_SIGN_P256,

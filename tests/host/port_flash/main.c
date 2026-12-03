@@ -361,6 +361,9 @@ static void case_gate_hop(void)
     check(g_wt_hsm_flash_cb.Verify(ctx, 0u, UNIT, buf) == WH_ERROR_OK &&
               g_gate_calls[WT_SPM_KS_FLASH_VERIFY] == 0u,
           "verify needs no gate hop: program already compared");
+    check(g_wt_hsm_flash_cb.Verify(ctx, 0xFFFFFFF0u, UNIT, buf) ==
+              WH_ERROR_BADARGS,
+          "a verify past the store is refused");
     check(g_wt_hsm_flash_cb.BlankCheck(ctx, UNIT, UNIT) == WH_ERROR_OK &&
               g_wt_hsm_flash_cb.Cleanup(ctx) == WH_ERROR_OK,
           "blank check and cleanup hop through the gate");

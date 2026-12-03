@@ -305,7 +305,7 @@ static int wt_hsm_flash_compare(const wt_hsm_flash_config_t *cfg,
 /* One checked path for every data operation: the gate for a partition
  * caller, then range, alignment and write-lock checks in SPM context. */
 static int wt_hsm_flash_op(void *context, int op, uint32_t offset,
-                           uint32_t size, const uint8_t *data)
+                           uint32_t size, uint8_t *data)
 {
     const wt_hsm_flash_config_t *cfg = wt_hsm_flash_cfg_of(context);
     const wt_hsm_flash_context_t *ctx =
@@ -319,8 +319,7 @@ static int wt_hsm_flash_op(void *context, int op, uint32_t offset,
         return WH_ERROR_BADARGS;
     }
     if (wt_arch_thread_unprivileged()) {
-        return wt_hsm_flash_gate(context, op, offset, size,
-                                 (void *)(uintptr_t)data);
+        return wt_hsm_flash_gate(context, op, offset, size, data);
     }
     if (!wt_flash_range_ok(cfg, offset, size)) {
         return wt_hsm_flash_refuse(WH_ERROR_BADARGS, 0x01u, offset);
@@ -342,8 +341,7 @@ static int wt_hsm_flash_op(void *context, int op, uint32_t offset,
         return WH_ERROR_OK;
     }
     if (op == WT_SPM_KS_FLASH_READ) {
-        rc = wt_port_flash_read(cfg->base + offset, (uint8_t *)(uintptr_t)data,
-                                size);
+        rc = wt_port_flash_read(cfg->base + offset, data, size);
         stage = 0x06u;
     }
     else if (op == WT_SPM_KS_FLASH_PROGRAM) {
@@ -377,8 +375,9 @@ static int wt_hsm_flash_read(void *context, uint32_t offset, uint32_t size,
 static int wt_hsm_flash_program(void *context, uint32_t offset, uint32_t size,
                                 const uint8_t *data)
 {
+    /* Program only reads data; the shared path writes it for a read. */
     return wt_hsm_flash_op(context, WT_SPM_KS_FLASH_PROGRAM, offset, size,
-                           data);
+                           (uint8_t *)(uintptr_t)data);
 }
 
 static int wt_hsm_flash_erase(void *context, uint32_t offset, uint32_t size)
@@ -387,14 +386,15 @@ static int wt_hsm_flash_erase(void *context, uint32_t offset, uint32_t size)
 }
 
 #if !defined(WT_NVM_STORE_NATIVE)
-/* wh_flash_unit calls Verify only after Program, which already compared. */
+/* wh_flash_unit calls Verify only after Program, which already compared;
+ * a range outside the store is still refused. */
 static int wt_hsm_flash_verify(void *context, uint32_t offset, uint32_t size,
                                const uint8_t *data)
 {
-    (void)context;
-    (void)offset;
-    (void)size;
     (void)data;
+    if (!wt_flash_range_ok(wt_hsm_flash_cfg_of(context), offset, size)) {
+        return WH_ERROR_BADARGS;
+    }
     return WH_ERROR_OK;
 }
 #endif
